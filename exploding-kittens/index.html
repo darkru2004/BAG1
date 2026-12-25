@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>폭발 고양이 — Board Archive S2</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="ek-app">
+    <header class="ek-top">
+      <button id="btn-log" class="ek-icon-btn" type="button" aria-label="기록">
+        <span class="ek-ico">📜</span><span class="ek-lbl">기록</span>
+      </button>
+      <div class="ek-title-pill">
+        <span id="turn-badge">폭발 고양이 · 1턴</span>
+      </div>
+      <div class="ek-top-right">
+        <button id="btn-sfx" class="ek-icon-btn" type="button" aria-label="소리">
+          <span class="ek-ico" id="sfx-ico">🔊</span>
+        </button>
+        <button id="btn-rules" class="ek-icon-btn" type="button" aria-label="규칙">
+          <span class="ek-ico">❓</span><span class="ek-lbl">규칙</span>
+        </button>
+      </div>
+    </header>
+
+    <section id="opps" class="ek-opps" aria-label="상대 플레이어"></section>
+
+    <main class="ek-table">
+      <div class="ek-piles">
+        <div class="ek-pile-wrap">
+          <div id="deck-pile" class="ek-deck-pile" role="button" tabindex="0" aria-label="뽑기 더미">
+            <div class="ek-card ek-back">
+              <div class="ek-back-emblem">🐾</div>
+              <div class="ek-back-ring">💣</div>
+            </div>
+          </div>
+          <div class="ek-deck-badges">
+            <span id="deck-count" class="ek-badge">0</span>
+            <span id="bomb-count" class="ek-badge ek-badge-bomb">0💣</span>
+          </div>
+        </div>
+
+        <div class="ek-pile-wrap">
+          <div id="discard-pile" class="ek-discard-pile" aria-label="버린 더미">
+            <div class="ek-empty-slot">버린 더미</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="status-banner" class="ek-banner">게임 준비 중...</div>
+      <div id="speech-toast" class="ek-toast" hidden></div>
+    </main>
+
+    <section id="my-area" class="ek-my-area">
+      <div class="ek-my-meta">
+        <div class="ek-me-left">
+          <span class="ek-me-avatar" id="me-avatar"><span class="ek-me-initial">나</span></span>
+          <span class="ek-me-name" id="me-name">나</span>
+          <span class="ek-me-state" id="me-state"></span>
+        </div>
+        <button id="btn-clear-sel" class="ek-mini-btn" type="button" hidden>선택 해제</button>
+      </div>
+
+      <div id="my-hand" class="ek-hand" aria-label="내 손패"></div>
+
+      <div class="ek-actions">
+        <button id="btn-play" class="ek-action-btn ek-btn-play" type="button" disabled>
+          <span>내기</span>
+        </button>
+        <button id="btn-draw" class="ek-action-btn ek-btn-draw" type="button" disabled>
+          <span>뽑기</span>
+        </button>
+      </div>
+    </section>
+
+    <div id="overlay" class="ek-overlay" hidden></div>
+    <div id="drawer" class="ek-drawer" hidden></div>
+  </div>
+
+  <audio id="baBgmAudio" src="assets/bgm.mp3" loop preload="auto"></audio>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
