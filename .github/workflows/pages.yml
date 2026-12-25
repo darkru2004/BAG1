@@ -3,10 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'scout/**'
-      - '.github/workflows/pages.yml'
-      - 'tests/**'
 permissions:
   contents: read
   pages: write
@@ -34,7 +30,9 @@ jobs:
           enablement: true
       - run: |
           mkdir -p _site
-          cp -r scout _site/
+          for game in */; do
+            if [ -f "${game}game.json" ]; then cp -r "$game" _site/; fi
+          done
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

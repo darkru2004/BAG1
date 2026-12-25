@@ -1,0 +1,22 @@
+{
+  "id": "for-sale",
+  "nameKo": "포 세일",
+  "nameEn": "For Sale",
+  "version": "1.0.2",
+  "players": {
+    "min": 3,
+    "max": 6
+  },
+  "leaguePlayers": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "modes": [
+    "competitive",
+    "auto"
+  ],
+  "cover": "assets/cover.webp",
+  "protocolVersion": 1
+}
