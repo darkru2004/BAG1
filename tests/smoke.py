@@ -39,20 +39,28 @@ with sync_playwright() as w:
         assert len(ranks)==n and len({r['seat'] for r in ranks})==n
         p.evaluate("id=>document.querySelector('#runner').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}},location.origin)",mid)
     p.close()
-    for game,count in [('scout',2),('for-sale',3),('century-spice-road',2)]:
+    for game,count in [('scout',2),('for-sale',3),('century-spice-road',2),('jaipur',2)]:
         version=json.loads((root/game/'game.json').read_text())['version']
         p=b.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True)
         p.on('pageerror',lambda e:errors.append(str(e)))
         p.goto(base+'/')
         p.evaluate("""({game,count})=>{window.framesNet=[];window.eventsNet=[];window.addEventListener('message',e=>{const from=framesNet.findIndex(f=>f.contentWindow===e.source);if(from<0)return;const m=e.data;eventsNet.push({from,...m});if(m.type==='NET_SEND'){const q=m.payload;framesNet[q.to]?.contentWindow.postMessage({type:'NET_RECEIVE',protocolVersion:1,payload:{matchId:q.matchId,from,data:q.data}},location.origin)}});for(let i=0;i<count;i++){const f=document.createElement('iframe');f.src='/'+game+'/index.html';f.style.cssText='width:390px;height:840px';framesNet.push(f);document.body.append(f)}}""",{'game':game,'count':count})
         p.wait_for_function("n=>eventsNet.filter(m=>m.type==='READY'&&m.payload.networkVersion===1).length>=n",arg=count)
-        payload={'matchId':'net-'+game,'gameId':game,'gameVersion':version,'mode':'multiplayer','seed':1,'players':[{'seat':i,'type':'human','character':None} for i in range(count)]}
+        payload={'matchId':'net-'+game,'gameId':game,'gameVersion':version,'mode':'multiplayer','seed':1,'players':[{'seat':i,'type':'human','character':None,'profile':{'name':f'플레이어 {i+1}','portrait':'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8H0AAAAASUVORK5CYII='}} for i in range(count)]}
+        pic=p.evaluate("()=>{const c=document.createElement('canvas');c.width=c.height=8;c.getContext('2d').fillRect(0,0,8,8);return c.toDataURL('image/png')}")
+        for player in payload['players']: player['profile']['portrait']=pic
         p.evaluate("p=>framesNet.forEach((f,i)=>f.contentWindow.postMessage({type:'START',protocolVersion:1,payload:{...p,seed:i===0?p.seed:0,network:{version:1,seat:i,hostSeat:0}}},location.origin))",payload)
         p.wait_for_function("n=>new Set(eventsNet.filter(m=>m.type==='NET_SEND'&&m.from===0&&m.payload.data.kind==='snapshot').map(m=>m.payload.to)).size===n-1",arg=count)
         snapshot=p.evaluate("()=>eventsNet.find(m=>m.type==='NET_SEND'&&m.from===0&&m.payload.to===1&&m.payload.data.kind==='snapshot').payload.data.view")
         if game=='scout': assert snapshot['players'][0]['hand']==[] and snapshot['players'][1]['hand']
         elif game=='for-sale': assert snapshot['players'][0]['properties'] is None and isinstance(snapshot['players'][1]['properties'],list)
-        else: assert snapshot['merchantDeck']==[] and snapshot['pointDeck']==[] and snapshot['players'][0]['hand']==[] and snapshot['players'][1]['hand']
+        elif game=='century-spice-road': assert snapshot['merchantDeck']==[] and snapshot['pointDeck']==[] and snapshot['players'][0]['hand']==[] and snapshot['players'][1]['hand']
+        for i in range(count):
+            f=p.frame_locator('iframe').nth(i)
+            profile=f.locator('#s2SelfProfile')
+            profile.locator('img').wait_for()
+            assert profile.locator('.s2-self-name').inner_text()==f'플레이어 {i+1}'
+            assert profile.evaluate('el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=el.ownerDocument.defaultView.innerWidth+1}')
         p.wait_for_timeout(400)
         assert not p.evaluate("()=>eventsNet.some(m=>m.type==='ERROR')")
         print(game,'network START and private snapshot OK')

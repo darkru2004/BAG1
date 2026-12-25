@@ -1390,6 +1390,35 @@
   .ba-v23-retry.hidden { display: none; }
 
 </style>
+<style>
+.s2-self-profile{display:inline-flex;align-items:center;gap:4px;flex:none;min-width:0;white-space:nowrap;color:inherit;vertical-align:middle}
+.s2-self-pic{display:grid;place-items:center;position:relative;width:26px;height:26px;flex:0 0 26px;overflow:hidden;border:1px solid #c69a52;border-radius:50%;background:#38271c;color:#ffe5a6;font-size:12px;font-weight:800;box-sizing:border-box}
+.s2-self-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
+.s2-self-name{font-size:10px;font-weight:800;max-width:58px;overflow:hidden;text-overflow:ellipsis;line-height:1.12}
+.s2-self-profile.self-turn .s2-self-pic{border-color:#ffe6a1;box-shadow:0 0 5px #d5a34c}
+
+.bottom-hud .s2-self-profile{gap:3px}
+.bottom-hud .s2-self-pic{width:24px;height:24px;flex-basis:24px}
+.bottom-hud .s2-self-name{max-width:46px;color:#fae6ad}
+.bottom-hud .hud-item:first-child{gap:3px}
+</style>
+
+<script>
+// BAS2 human profile is optional, display-only, and never alters game rules.
+function s2HumanProfile(raw,fallback='나'){
+ const name=Array.from(String(raw?.name??fallback).replace(/[<>&"'\x60\u0000-\u001f\u007f]/g,'').trim()).slice(0,16).join('')||fallback;
+ const image=raw?.portrait;
+ return {name,portrait:typeof image==='string'&&image.length<=180000&&/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(image)?image:null};
+}
+function s2PaintSelf(el,raw,active){
+ if(!el)return;
+ const p=s2HumanProfile(raw);el.classList.toggle('self-turn',!!active);el.title=p.name;
+ const key=p.name+'|'+(p.portrait||'');if(el._s2ProfileKey===key)return;el._s2ProfileKey=key;
+ const pic=document.createElement('span');pic.className='s2-self-pic';pic.textContent=Array.from(p.name)[0]||'나';
+ if(p.portrait){const im=document.createElement('img');im.alt='';im.draggable=false;im.onerror=()=>im.remove();im.src=p.portrait;pic.append(im);}
+ const label=document.createElement('span');label.className='s2-self-name';label.textContent=p.name;el.replaceChildren(pic,label);
+}
+</script>
 </head>
 <body>
 <div class="viewport-shell">
@@ -1494,7 +1523,7 @@
 
     <!-- Bottom HUD -->
     <div class="bottom-hud">
-      <div class="hud-item">🎫 내 점수: <b id="hudScore">0점</b></div>
+      <div class="hud-item"><span class="s2-self-profile" id="s2SelfProfile"></span><b id="hudScore">0점</b></div>
       <div class="hud-item"><span class="chip-coin" style="width:12px;height:12px"></span> 칩: <b id="hudChips">×0</b></div>
       <div class="hud-item">⭐ 스카우트&amp;쇼: <b id="hudSS">1/1</b></div>
     </div>
@@ -1629,7 +1658,7 @@
     const ticketSrc = artSlot('token', 2);
     if (ticketSrc) {
       document.querySelectorAll('.bottom-hud .hud-item').forEach(el => {
-        if (el.textContent.includes('내 점수')) {
+        if (el.textContent.includes('내 점수') && !el.querySelector('#s2SelfProfile')) {
           el.innerHTML = `<span class="ticket-icon-wrap"><img class="ticket-icon-img" src="${ticketSrc}" alt="" draggable="false" /></span> 내 점수: <b id="hudScore">0점</b>`;
         }
       });
@@ -2153,7 +2182,7 @@
         isBot: !!p.isBot,
         color: p.color || (p.char && p.char.color) || '#8f1722',
         initial: p.initial || (p.name ? p.name.slice(0, 1) : '?'),
-        standingUrl: p.standingUrl || null,
+        standingUrl: p.isBot ? p.standingUrl || null : null,
         hand: p.seat === safeSeat ? (p.hand || []).map(baCloneCard) : [],
         handCount: (p.hand || []).length,
         chips: p.chips || 0,
@@ -2764,6 +2793,7 @@
   }
   let isGuestMode = false;
   let s2Net = null;
+  let s2OnlineProfiles=[];
 
   function isHostAuth() {
     return !isGuestMode;
@@ -2826,7 +2856,7 @@
       players: view.players.map(p => ({
         ...p,
         isHuman: !p.isBot,
-        char: makeArchiveChar(p, p.seat),
+        char: p.isBot ? makeArchiveChar(p, p.seat) : {...makeArchiveChar(p,p.seat),...s2HumanProfile(s2OnlineProfiles[p.seat],p.name),standingUrl:s2OnlineProfiles[p.seat]?.portrait||null},
         hand: Array.isArray(p.hand) ? p.hand : [],
       })),
     };
@@ -3500,7 +3530,7 @@
         <div class="opp-pod ${isTurn ? 'is-turn' : ''} ${isOwner ? 'is-owner' : ''}">
           <div class="opp-avatar-wrap">${avatarHTML(p.char, p.seat, (state.roundOver ? (state.endWinnerSeat === p.seat ? 'happy' : 'defeated') : (isTurn ? 'thinking' : (p.mood || 'neutral'))))}</div>
           <div class="opp-plate">
-            <div class="opp-name">${p.name}<span class="opp-lv">Lv.${(p.char.traits&&p.char.traits.skill)||5}</span></div>
+            <div class="opp-name">${p.name}${p.isBot ? `<span class="opp-lv">Lv.${(p.char.traits&&p.char.traits.skill)||5}</span>` : ''}</div>
             <div class="opp-stats">
               <span>${p.totalScore}점</span>
               <span>${artSlot('card_back',1) ? `<img class="mini-card-back" src="${artSlot('card_back',1)}" alt="" />` : '🂠'}${p.handCount ?? p.hand.length}</span>
@@ -3767,6 +3797,7 @@
       _rootEl.setAttribute('data-legal-show-range', _showsNow.length ? `${_showsNow[0].start}-${_showsNow[0].end}` : '');
     }
     document.getElementById('roundPill').textContent = `라운드 ${state.round}/${state.totalRounds}`;
+    s2PaintSelf(document.getElementById('s2SelfProfile'),{name:me.name,portrait:me.char?.portrait||me.standingUrl},state.turnSeat===mySeat&&!state.roundOver);
     document.getElementById('hudScore').textContent = `${me.totalScore}점`;
     document.getElementById('hudChips').textContent = `×${me.chips}`;
     document.getElementById('hudSS').textContent = state.playerCount === 2 ? '미사용' : (me.ssAvailable ? '1/1' : '0/1');
@@ -4053,7 +4084,7 @@
     return rawPlayers.map((entry, idx) => {
       const seat = Number.isInteger(entry?.seat) ? entry.seat : idx;
       const isHuman = !autoFlag && entry?.type === 'human';
-      const ch = entry?.character || {};
+      const ch = isHuman ? s2HumanProfile(entry.profile,entry?.name||'나') : (entry?.character || {});
       const tr = ch?.traits || {};
       const skillRaw = Number.isFinite(Number(ch?.skill)) ? Number(ch.skill) : Number(tr?.skill ?? 5);
       const skill = Math.max(1, Math.min(10, Math.round(skillRaw)));
@@ -4102,7 +4133,8 @@
     if(s2Net||p.gameVersion!==S2_GAME_VERSION||p.gameId!==S2_GAME_ID||p.network?.version!==1||p.players.length<2||p.players.length>4) return;
     mySeat=p.network.seat; isGuestMode=mySeat!==0; baNetMode=true;
     s2ActiveMatchId=p.matchId; s2MatchStartMs=performance.now();
-    const players=s2NormalizePlayers(p.players.map(x=>({...x,name:'참가자 '+(x.seat+1)})),false);
+    s2OnlineProfiles=p.players.map(x=>s2HumanProfile(x.profile,'참가자 '+(x.seat+1)));
+    const players=s2NormalizePlayers(p.players.map(x=>({...x,name:s2OnlineProfiles[x.seat].name,profile:s2OnlineProfiles[x.seat]})),false);
     s2Net=new S2Network(p,s2Post,{
       rev:()=>state?.revision??0,
       view:seat=>state?{...baViewFor(state,seat),pendingSSShow:!!pendingSSShow}:null,
@@ -4149,6 +4181,7 @@
     // In-progress saved match on reload: restore instead of recreating.
     const savedSnap = s2LoadActiveMatch(matchId);
     if (savedSnap && payload.mode !== 'auto') {
+      const own=payload.players?.find(x=>x.type==='human');if(own?.profile){const p=savedSnap.state.players[own.seat],profile=s2HumanProfile(own.profile,p?.name||'나');if(p){p.name=profile.name;p.char={...p.char,...profile,standingUrl:profile.portrait};p.standingUrl=profile.portrait;}}
       s2RestoreSnapshot(savedSnap);
       return;
     }

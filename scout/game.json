@@ -20,5 +20,6 @@
   ],
   "cover": "assets/cover.webp",
   "protocolVersion": 1,
-  "networkVersion": 1
+  "networkVersion": 1,
+  "uiRevision": 1
 }
