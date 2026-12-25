@@ -2,7 +2,7 @@
   "id": "for-sale",
   "nameKo": "포 세일",
   "nameEn": "For Sale",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "players": {
     "min": 3,
     "max": 6
@@ -15,8 +15,10 @@
   ],
   "modes": [
     "competitive",
-    "auto"
+    "auto",
+    "multiplayer"
   ],
   "cover": "assets/cover.webp",
-  "protocolVersion": 1
+  "protocolVersion": 1,
+  "networkVersion": 1
 }

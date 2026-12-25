@@ -2,7 +2,7 @@
   "id": "century-spice-road",
   "nameKo": "센추리: 향신료의 길",
   "nameEn": "Century: Spice Road",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "players": {
     "min": 2,
     "max": 5
@@ -15,8 +15,10 @@
   ],
   "modes": [
     "competitive",
-    "auto"
+    "auto",
+    "multiplayer"
   ],
   "cover": "assets/cover.webp",
-  "protocolVersion": 1
+  "protocolVersion": 1,
+  "networkVersion": 1
 }

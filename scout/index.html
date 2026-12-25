@@ -1570,6 +1570,7 @@
 </div>
 
 <audio id="baBgmAudio" src="assets/bgm.mp3" loop preload="none"></audio>
+<script src="net-s2.js"></script>
 <script>
 
   /* =====================================================================
@@ -2611,7 +2612,7 @@
   let s2MatchStartMs = 0;
   let s2ParentOrigin = null;
   const S2_GAME_ID = 'scout';
-  const S2_GAME_VERSION = '2.0.4';
+  const S2_GAME_VERSION = '2.1.0';
   const S2_PROTOCOL_VERSION = 1;
   const S2_PENDING_KEY = 'ba_s2_scout_pending_result_v1';
   const S2_ACTIVE_KEY = 'ba_s2_scout_active_match_v1';
@@ -2762,6 +2763,7 @@
     } catch (_) {}
   }
   let isGuestMode = false;
+  let s2Net = null;
 
   function isHostAuth() {
     return !isGuestMode;
@@ -2816,6 +2818,9 @@
   function applyGuestView(view) {
     if (!view || typeof view !== 'object' || !Array.isArray(view.players)) return;
     const wasOver = state ? state.roundOver : false;
+    pendingSSShow = !!view.pendingSSShow;
+    selectedRange=[]; scoutFlow=null;
+    if (!view.roundOver) document.getElementById("resultModal")?.classList.add("hidden");
     state = {
       ...view,
       players: view.players.map(p => ({
@@ -3206,6 +3211,7 @@
         };
         s2SavePending(s2Res);
         s2ClearActiveMatch(s2ActiveMatchId);
+        if(s2Net) s2Net.publish();
         s2Post('RESULT', s2Res);
       }
       if (!isAutoMode) {
@@ -3497,7 +3503,7 @@
             <div class="opp-name">${p.name}<span class="opp-lv">Lv.${(p.char.traits&&p.char.traits.skill)||5}</span></div>
             <div class="opp-stats">
               <span>${p.totalScore}점</span>
-              <span>${artSlot('card_back',1) ? `<img class="mini-card-back" src="${artSlot('card_back',1)}" alt="" />` : '🂠'}${p.hand.length}</span>
+              <span>${artSlot('card_back',1) ? `<img class="mini-card-back" src="${artSlot('card_back',1)}" alt="" />` : '🂠'}${p.handCount ?? p.hand.length}</span>
             </div>
             <div class="opp-sub">
               <span>${artSlot('token',1) ? `<img src="${artSlot('token',1)}" alt="" style="width:12px;height:12px;vertical-align:-2px;margin-right:2px;" />` : '🪙'}×${p.chips}</span>
@@ -3935,6 +3941,7 @@
   });
   document.getElementById('btnMenu').addEventListener('click', () => {
     sfx.unlock(); sfx.click();
+    if(s2Net){baSetStatus('온라인 경기는 아카이브 나가기 버튼을 사용하세요.');return;}
     refreshStandaloneResume();
     document.getElementById('setupModal').classList.remove('hidden');
   });
@@ -4091,6 +4098,23 @@
     });
   }
 
+  function s2NetStart(p) {
+    if(s2Net||p.gameVersion!==S2_GAME_VERSION||p.gameId!==S2_GAME_ID||p.network?.version!==1||p.players.length<2||p.players.length>4) return;
+    mySeat=p.network.seat; isGuestMode=mySeat!==0; baNetMode=true;
+    s2ActiveMatchId=p.matchId; s2MatchStartMs=performance.now();
+    const players=s2NormalizePlayers(p.players.map(x=>({...x,name:'참가자 '+(x.seat+1)})),false);
+    s2Net=new S2Network(p,s2Post,{
+      rev:()=>state?.revision??0,
+      view:seat=>state?{...baViewFor(state,seat),pendingSSShow:!!pendingSSShow}:null,
+      move:(seat,m)=>{if(!state||!m||m.revision!==state.revision||!baValidateMovePayload(state,seat,m).ok||pendingSSShow&&m.type!=='show'||m.type==='scout'&&state.activeSet.ownerSeat===seat)return false;return window.__BA_NET_APPLY_MOVE__(seat,m);},
+      receive:v=>{applyGuestView(v);if(v.matchOver){s2Post('RESULT',{matchId:p.matchId,gameId:S2_GAME_ID,gameVersion:S2_GAME_VERSION,status:'completed',ranking:computeCompetitionRanking(state.players),durationMs:Math.max(0,Math.round(performance.now()-s2MatchStartMs))});}},
+      status:baSetStatus
+    });
+    activeNet={role:isGuestMode?'guest':'host',move:m=>s2Net.move(m),publish:()=>s2Net.publish(),isRemote:seat=>seat!==0};
+    document.getElementById('setupModal')?.classList.add('hidden');
+    document.getElementById('resultModal')?.classList.add('hidden');
+    if(isGuestMode){state=null;s2Net.sync();}else{BA_SessionEngine.rng.reseed(p.seed>>>0);startMatchFromPlayers(players,'normal');}
+  }
   function s2HandleStart(payload) {
     if (!payload || typeof payload !== 'object') return;
     const matchId = payload.matchId;
@@ -4203,7 +4227,9 @@
     } catch (_) { return; }
 
     if (msg.type === 'START') {
-      s2HandleStart(msg.payload);
+      if(msg.payload?.mode==='multiplayer') s2NetStart(msg.payload); else if(!s2Net) s2HandleStart(msg.payload);
+    } else if (msg.type.startsWith('NET_')) {
+      s2Net?.receive(msg.type,msg.payload);
     } else if (msg.type === 'ACK') {
       const mid = msg.payload?.matchId;
       if (mid) s2ClearPending(mid);
@@ -4211,7 +4237,7 @@
   });
 
   if (window.parent && window.parent !== window) {
-    s2Post('READY', { gameId: S2_GAME_ID, gameVersion: S2_GAME_VERSION });
+    s2Post('READY', { gameId: S2_GAME_ID, gameVersion: S2_GAME_VERSION, networkVersion:1 });
     const pendingOnLoad = s2LoadPending();
     if (pendingOnLoad && pendingOnLoad.matchId) {
       s2Post('RESULT', pendingOnLoad);

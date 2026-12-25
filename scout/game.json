@@ -2,7 +2,7 @@
   "id": "scout",
   "nameKo": "스카우트",
   "nameEn": "SCOUT",
-  "version": "2.0.4",
+  "version": "2.1.0",
   "players": {
     "min": 2,
     "max": 5
@@ -15,8 +15,10 @@
   ],
   "modes": [
     "competitive",
-    "auto"
+    "auto",
+    "multiplayer"
   ],
   "cover": "assets/cover.webp",
-  "protocolVersion": 1
+  "protocolVersion": 1,
+  "networkVersion": 1
 }

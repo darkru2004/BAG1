@@ -41,6 +41,7 @@
 </div>
 <div id="mountRoot"></div>
 <div id="errBox"></div>
+<script src="net-s2.js"></script>
 <script>
 (() => {
   const errEl = document.getElementById('errBox');
@@ -86,7 +87,7 @@
 const meta = {
   id: 'century-spice-road',
   name: '센추리: 향신료의 길',
-  version: '2.2.0',
+  version: '2.3.0',
   compatVersion: 1,
   players: { min: 2, max: 5 },
   minutes: 35,
@@ -1636,6 +1637,17 @@ function createEmbeddedFx(root, win, doc) {
   };
 }
 
+// Remote actions use the existing engine, with strict preflight to avoid partial mutations.
+function netLegal(s,seat,m){
+ if(!m||typeof m!=='object'||s.turn!==seat||s.phase==='game_over')return false;
+ const p=s.players[seat];
+ if(s.phase==='discard_overflow')return m.type==='discard_cube'&&SPICES.includes(m.spice)&&p.spices[m.spice]>0;
+ if(m.type==='rest')return p.played.length>0;
+ if(m.type==='claim')return Number.isInteger(m.index)&&s.pointMarket[m.index]&&canPay(p.spices,s.pointMarket[m.index].cost);
+ if(m.type==='acquire'){if(!Number.isInteger(m.index)||m.index<0||m.index>=s.market.length||!Array.isArray(m.pay)||m.pay.length!==m.index)return false;const have=cloneSpices(p.spices);return m.pay.every(k=>SPICES.includes(k)&&have[k]-->0);}
+ if(m.type==='play'){const c=p.hand.find(x=>x.id===m.cardId);if(!c)return false;if(c.kind==='produce')return true;if(c.kind==='trade')return Number.isInteger(m.times)&&m.times>=1&&m.times<=maxTradeTimes(p.spices,c.cost);if(c.kind==='upgrade')return Array.isArray(m.plan)&&m.plan.length<=c.steps&&m.plan.every(k=>typeof k==='string'&&SPICES.includes(k))&&!!applyUpgradePlan(p.spices,m.plan);}
+ return false;
+}
 function mount(container, ctx = {}) {
   const doc = container.ownerDocument || document;
   const win = doc.defaultView || window;
@@ -1687,8 +1699,10 @@ function mount(container, ctx = {}) {
 
   const rng = ctx.rng || defaultRng;
   const playersInput = ctx.players || [{ name: '나', isBot: false }, { name: 'AI 알리', isBot: true }];
-  const state = newGame({ players: playersInput, rng });
-  const meSeat = 0;
+  let state = newGame({ players: playersInput, rng });
+  const meSeat = ctx.netSeat ?? 0;
+  const isGuest=meSeat!==0 && !!ctx.net;
+  if(isGuest)root.style.visibility="hidden";
   const lastMood = {};
 
   /* ---- Build static shell (matches approved Silk Road mockup) ---- */
@@ -2325,7 +2339,7 @@ function mount(container, ctx = {}) {
     const me = state.players[meSeat];
     headEl.innerHTML = `<div class="csr-title">CENTURY: SPICE ROAD · 센추리: 향신료의 길</div><div class="csr-sub">${state.players.length}인 · R${state.round} · 목표 ${state.targetCards}장</div>`;
     oppsEl.classList.toggle('csr-many', state.players.length >= 4);
-    oppsEl.innerHTML = state.players.slice(1).map(o => {
+    oppsEl.innerHTML = state.players.filter(o=>o.seat!==meSeat).map(o => {
       const moodKey = lastMood[o.seat] || 'neutral';
       const exprMap = { win: 'happy', good: 'happy', bad: 'surprised', loss: 'defeated', think: 'thinking', neutral: 'neutral' };
       const exprKey = exprMap[moodKey] || 'neutral';
@@ -2606,8 +2620,10 @@ function mount(container, ctx = {}) {
     } catch (_) {}
   }
 
-  function performMove(move) {
+  function performMove(move,remote=false) {
     if (disposed || !move) return;
+    if(ctx.net&&!remote){if(state.turn!==meSeat)return;if(isGuest){ctx.net.move(move);return;}if(!netLegal(state,meSeat,move))return;}
+
     const actor = state.players[state.turn];
     const beforeSp = cloneSpices(actor.spices);
     const beforeGold = actor.gold, beforeSilver = actor.silver;
@@ -2697,6 +2713,7 @@ function mount(container, ctx = {}) {
     void statusEl.offsetWidth;
     statusEl.classList.add('csr-flash');
     render();
+    if(ctx.net&&!isGuest)ctx.net.publish();
     if (state.phase === 'game_over' && ctx.finish) {
       burstSparks(200, 320, '#ffe27a', 36);
       shockRing(200, 320, '#ffe27a', 7);
@@ -2791,7 +2808,7 @@ function mount(container, ctx = {}) {
 
   function scheduleBot() {
     if (botTimer) clearTimeout(botTimer);
-    if (disposed || state.phase === 'game_over') return;
+    if (disposed || state.phase === 'game_over' || ctx.net) return;
     if (state.players[state.turn]?.isBot) {
       botTimer = setTimeout(() => {
         if (disposed) return;
@@ -2816,6 +2833,13 @@ function mount(container, ctx = {}) {
   scheduleBot();
 
   return {
+    netView(seat){
+      const {merchantDeck,pointDeck,players,log,...publicState}=state;
+      return {...publicState,log:log.slice(-8),players:players.map(p=>({...p,hand:p.seat===seat?p.hand:[],played:p.seat===seat?p.played:[]})),merchantDeck:[],pointDeck:[]};
+    },
+    netRev:()=>state.rev,
+    netMove(seat,move){if(isGuest||!netLegal(state,seat,move))return false;performMove(move,true);return true;},
+    netReceive(view){if(!isGuest)return;state=view;root.style.visibility='';activeModal=null;render();if(state.phase==='game_over'){showResultBoard();ctx.finish?.(result(state));}},
     setMuted(v) { fx.on = !v; },
     destroy() {
       disposed = true;
@@ -2831,7 +2855,7 @@ function mount(container, ctx = {}) {
   /* ---- BA S2 V1.2 postMessage v1 Adapter (protocolVersion: 1) ---- */
   const PROTOCOL_VERSION = 1;
   const GAME_ID = 'century-spice-road';
-  const GAME_VERSION = '2.2.0';
+  const GAME_VERSION = '2.3.0';
   const PENDING_KEY = 'ba_s2_pending_result_' + GAME_ID;
 
   let current = null;
@@ -2974,7 +2998,9 @@ function mount(container, ctx = {}) {
     postToParent('RESULT', resultPayload);
   }
 
+  let s2Net=null;
   function boot(n, hostPayload = null) {
+    if(s2Net&&!hostPayload)return;
     try {
       errEl.style.display = 'none';
       if (current && current.destroy) current.destroy();
@@ -2998,7 +3024,12 @@ function mount(container, ctx = {}) {
               return { seat: i, name: c.name, isBot: true, characterId: c.id, color: c.color, initial: c.initial, skill: sk, traits: c.traits, lines: c.lines, portrait: null, expressions: null, standingUrl: null };
             })());
       }
+      if(hostPayload?.mode==='multiplayer'){
+        players.forEach(p=>{p.name='참가자 '+(p.seat+1);p.initial=String(p.seat+1);});
+        s2Net=new S2Network(hostPayload,postToParent,{rev:()=>current?.netRev()??0,view:seat=>current?.netView(seat),move:(seat,m)=>current?.netMove(seat,m),receive:v=>current?.netReceive(v),status:msg=>{mountRoot.dataset.netStatus=msg;}});
+      }
       current = mount(mountRoot, {
+        net:s2Net,netSeat:hostPayload?.network?.seat??0,
         players,
         rng,
         artAt: group => ART_AT[group] || [],
@@ -3015,11 +3046,12 @@ function mount(container, ctx = {}) {
               ranking: res.ranking.map(x => ({ seat: x.seat, rank: x.rank, score: x.score })),
               durationMs: Math.max(0, Date.now() - matchStartTime)
             };
-            savePending(activeMatchId, payload);
+            if(s2Net?.role!=='guest')savePending(activeMatchId, payload);
             postToParent('RESULT', payload);
           }
         }
       });
+      if(s2Net){if(s2Net.role==="guest")s2Net.sync();else s2Net.publish();}
       if (current && current.setMuted) current.setMuted(muted);
       document.querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', Number(b.dataset.p) === count));
     } catch (e) {
@@ -3036,9 +3068,11 @@ function mount(container, ctx = {}) {
       if (!allowedOrigin) allowedOrigin = ev.origin;
       else if (allowedOrigin !== ev.origin) return;
     }
+    if(msg.type.startsWith('NET_')){s2Net?.receive(msg.type,msg.payload);return;}
     if (msg.type === 'START' && msg.payload) {
       const p = msg.payload;
       if (p.gameId && p.gameId !== GAME_ID) return;
+      if(p.mode==='multiplayer'&&(p.gameVersion!==GAME_VERSION||p.network?.version!==1||p.players?.length<2||p.players?.length>4))return;
       const mid = p.matchId;
       if (!mid) return;
       if (completedMatches.has(mid)) {
@@ -3071,7 +3105,7 @@ function mount(container, ctx = {}) {
   });
 
   // Notify parent archive that game is ready
-  postToParent('READY', { gameId: GAME_ID, gameVersion: GAME_VERSION });
+  postToParent('READY', { gameId: GAME_ID, gameVersion: GAME_VERSION, networkVersion:1 });
 
   // Standalone direct launch fallback when not controlled by a parent iframe START
   if (window.parent === window) {
