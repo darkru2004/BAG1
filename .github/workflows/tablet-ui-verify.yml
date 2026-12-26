@@ -1,0 +1,16 @@
+name: Verify five tablet card layouts
+on:
+  push:
+    branches: [verify-tablet-cards-20261226]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tablet-ui-hash.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python tablet-ui-verify.py
