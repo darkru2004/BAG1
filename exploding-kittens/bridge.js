@@ -4,7 +4,7 @@
 export const PROTOCOL_VERSION = 1;
 export const NETWORK_VERSION = 1;
 export const GAME_ID = 'exploding-kittens';
-export const GAME_VERSION = '2.0.2';
+export const GAME_VERSION = '2.0.3';
 
 export const DEFAULT_PLAYERS = [
   { seat: 0, type: 'human', character: null, profile: { name: '나', portrait: null } },

@@ -4,7 +4,7 @@ import {
   viewFor, remoteMoveOK, P, aliveSeats, countType
 } from './engine.js';
 import { botChoose } from './ai.js';
-import { createArchiveBridge, DEFAULT_PLAYERS } from './bridge.js';
+import { createArchiveBridge, DEFAULT_PLAYERS } from './bridge.js?v=2.0.3';
 import { BA_SessionEngine, BA_SoundEngine, BA_FXEngine, BA_NumberMotion, BA_CardEngine, BA_DialogueEngine } from './ba-engines.js';
 
 const SAVE_KEY = 'ba_s2_ek_save_v2';
@@ -55,7 +55,6 @@ const seenActionIds = new Set();
 let standaloneTimer = null;
 let ackState = 'idle'; // idle | pending | ok
 let netOnline = true;
-let netLocked = false;
 let seatOnline = {};
 let resultReported = false;
 
@@ -87,10 +86,9 @@ const bridge = createArchiveBridge({
   onNetStatus(payload) {
     if (!isMultiplayer) return;
     const wasOffline = !netOnline;
-    if (typeof payload.online === 'boolean') netOnline = payload.online;
-    if (typeof payload.locked === 'boolean') netLocked = payload.locked;
-    if (payload.seats && typeof payload.seats === 'object') {
-      seatOnline = { ...seatOnline, ...payload.seats };
+    if (typeof payload.online === 'boolean') netOnline = payload.online && (isHost || !Array.isArray(payload.seats) || payload.seats.some(p=>p.seat===0&&p.online));
+    if (Array.isArray(payload.seats)) {
+      seatOnline = Object.fromEntries(payload.seats.map(p=>[p.seat,p.online]));
     } else if (typeof payload.seat === 'number' && typeof payload.online === 'boolean') {
       seatOnline[payload.seat] = payload.online;
     }
@@ -117,7 +115,6 @@ function startFromPayload(payload) {
   seenActionIds.clear();
   ackState = 'idle';
   netOnline = true;
-  netLocked = false;
   seatOnline = {};
   overlayEl.hidden = true;
   resultReported = false;
@@ -182,14 +179,15 @@ function startFromPayload(payload) {
 function broadcastViews() {
   if (!isMultiplayer || !isHost || !gameState) return;
   for (const p of players) {
-    if (p.seat !== mySeat) {
+    if (p.type === 'human' && p.seat !== mySeat) {
       bridge.netSend(p.seat, { t: 'view', rev: gameState.rev, state: viewFor(gameState, p.seat) });
     }
   }
 }
 
 function handleNetReceive({ from, data }) {
-  if (!isMultiplayer || !data) return;
+  if (!isMultiplayer || !data || players[from]?.type !== 'human' || from === mySeat) return;
+  if (!isHost && from !== 0) return;
   if (isHost) {
     if (data.t === 'syncReq') {
       if (gameState) bridge.netSend(from, { t: 'view', rev: gameState.rev, state: viewFor(gameState, from) });
@@ -213,12 +211,13 @@ function handleNetReceive({ from, data }) {
     gameState = data.state;
     processEvents(gameState.ev || []);
     render();
+    if (isOver(gameState)) onGameOver();
   }
 }
 
 function submitMove(move) {
   if (!gameState || isOver(gameState)) return;
-  if (isMultiplayer && (!netOnline || netLocked)) { showToast('연결 복구 대기 중입니다.'); return; }
+  if (isMultiplayer && !netOnline) { showToast('연결 복구 대기 중입니다.'); return; }
   if (currentSeat(gameState) !== mySeat) return;
   if (isMultiplayer && !isHost) {
     const actionId = `${mySeat}-${gameState.rev}-${++actionSeq}-${Date.now().toString(36)}`;
@@ -377,8 +376,8 @@ function maybeScheduleBot() {
 }
 
 function onGameOver() {
-  BA_SessionEngine.clear(SAVE_KEY);
-  if (!resultReported && isHost) {
+  if (!isMultiplayer) BA_SessionEngine.clear(SAVE_KEY);
+  if (!resultReported) {
     resultReported = true;
     const r = result(gameState);
     if (bridge.hasActiveMatch()) {
@@ -437,7 +436,7 @@ function render() {
   if (!gameState) return;
   const s = gameState;
   const cur = currentSeat(s);
-  const inputLocked = isMultiplayer && (!netOnline || netLocked);
+  const inputLocked = isMultiplayer && !netOnline;
   const myTurn = !isOver(s) && !inputLocked && cur === mySeat;
 
   // 단판 생존제이므로 "라운드"가 아니라 "턴" 표기
@@ -457,7 +456,7 @@ function render() {
     const expr = expressions[p.seat] || 'neutral';
     const imgUrl = portraitOf(p, expr);
     const isActive = !isOver(s) && cur === p.seat;
-    const isOffline = isMultiplayer && seatOnline[p.seat] === false;
+    const isOffline = isMultiplayer && p.type === 'human' && seatOnline[p.seat] === false;
     return `<div data-seat="${p.seat}" class="ek-opp${isActive ? ' active' : ''}${ps.alive ? '' : ' dead'}">
       <div class="ek-opp-name">${dispName}</div>
       <div class="ek-opp-portrait-wrap">
@@ -726,14 +725,14 @@ function renderGameOver() {
     ${bridge.hasActiveMatch() ? `<div id="ack-status" class="ek-ack-status">${ackState === 'ok' ? '✅ 기록 저장 완료' : '⏳ 기록 저장 확인 중...'}</div>` : ''}
     <div class="ek-modal-row">
       ${bridge.hasActiveMatch() && ackState !== 'ok' ? `<button class="ek-choice-btn primary" id="m-retry-ack">기록 재전송</button>` : ''}
-      <button class="ek-btn-art-replay" id="m-replay" type="button" aria-label="다시 하기">다시 하기</button>
+      ${isMultiplayer ? '': '<button class="ek-btn-art-replay" id="m-replay" type="button" aria-label="다시 하기">다시 하기</button>'}
     </div>
   </div>`;
   el('m-retry-ack')?.addEventListener('click', () => {
     bridge.retryResult();
     showToast('기록 재전송 요청됨');
   });
-  el('m-replay').addEventListener('click', () => {
+  el('m-replay')?.addEventListener('click', () => {
     overlayEl.hidden = true;
     startFromPayload({ mode: 'play', seed: Date.now(), players });
   });
