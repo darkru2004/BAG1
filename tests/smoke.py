@@ -39,7 +39,7 @@ with sync_playwright() as w:
         assert len(ranks)==n and len({r['seat'] for r in ranks})==n
         p.evaluate("id=>document.querySelector('#runner').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}},location.origin)",mid)
     p.close()
-    for game,count in [('scout',2),('for-sale',3),('century-spice-road',2),('jaipur',2)]:
+    for game,count in [('scout',2),('for-sale',3),('century-spice-road',2),('jaipur',2),('azul',2)]:
         version=json.loads((root/game/'game.json').read_text())['version']
         p=b.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True)
         p.on('pageerror',lambda e:errors.append(str(e)))

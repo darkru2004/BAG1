@@ -2,7 +2,7 @@
   "id": "azul",
   "nameKo": "아줄",
   "nameEn": "Azul",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "s1SourceVersion": "0.3.2",
   "players": {
     "min": 2,
@@ -15,8 +15,10 @@
   ],
   "modes": [
     "competitive",
-    "auto"
+    "auto",
+    "multiplayer"
   ],
+  "networkVersion": 1,
   "cover": "cover.webp",
   "protocolVersion": 1,
   "packaging": "single-html-merged",
@@ -27,5 +29,5 @@
     "sdk/src/fxscenes.js",
     "sdk/src/fx.js"
   ],
-  "notes": "BAS2 V1.6 postMessage contract (READY/START/RESULT/ACK). S1 art.cover is 1000x1400 portrait; replace with 1024x1024 box cover (860-900px height) before final library registration."
+  "notes": "BAS2 postMessage V1 + online multiplayer V1 (host-authoritative). Bot profile PNG enlarged without circular frame."
 }
