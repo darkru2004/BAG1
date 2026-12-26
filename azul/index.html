@@ -1355,6 +1355,106 @@
     z-index: 40;
     pointer-events: none;
   }
+
+  /* Tablet portrait (750x1200): balanced vertical stack (compact opps, crisp ring, hero player board) */
+  @media (min-width: 600px) and (min-height: 700px) and (orientation: portrait) {
+    #game-root .az-table {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      gap: 12px !important;
+      padding: 8px 20px 24px !important;
+      overflow-y: auto !important;
+    }
+    #game-root .az-opps {
+      max-width: 680px !important;
+      margin: 0 auto !important;
+      gap: 10px !important;
+      padding-top: 12px !important;
+    }
+    #game-root [data-players="2"] .az-opps {
+      max-width: 390px !important;
+    }
+    #game-root .az-market {
+      width: min(100%, 340px) !important;
+      margin: 0 auto !important;
+    }
+    #game-root .az-factory .az-tiles {
+      --az-tile: clamp(15px, 2.3vw, 20px) !important;
+    }
+    #game-root .az-me {
+      width: min(100%, 530px) !important;
+      margin: 0 auto !important;
+    }
+    #game-root .az-actionbar {
+      font-size: 13px !important;
+    }
+  }
+
+  /* Tablet landscape (1200x750): 2-column tabletop (circular factory ring left, compact opps + hero my board right) */
+  @media (min-width: 700px) and (min-height: 500px) and (orientation: landscape) {
+    #game-root .az-top {
+      padding: 4px 16px !important;
+    }
+    #game-root .az-table {
+      display: grid !important;
+      grid-template-columns: minmax(340px, 0.88fr) minmax(480px, 1.12fr) !important;
+      grid-template-rows: auto minmax(0, 1fr) !important;
+      grid-template-areas:
+        "market opps"
+        "market me" !important;
+      column-gap: 20px !important;
+      row-gap: 8px !important;
+      padding: 6px 18px 14px !important;
+      align-items: center !important;
+      overflow: hidden !important;
+    }
+    #game-root .az-market {
+      grid-area: market !important;
+      width: min(100%, calc(100dvh - 150px), 470px) !important;
+      max-width: 100% !important;
+      margin: auto !important;
+      order: unset !important;
+    }
+    #game-root .az-factory .az-tiles {
+      --az-tile: clamp(17px, 2.2vw, 25px) !important;
+    }
+    #game-root .az-opps {
+      grid-area: opps !important;
+      width: 100% !important;
+      max-width: 680px !important;
+      justify-self: center !important;
+      align-self: end !important;
+      gap: 10px !important;
+      padding-top: 8px !important;
+      order: unset !important;
+    }
+    #game-root [data-players="2"] .az-opps {
+      max-width: 340px !important;
+    }
+    #game-root [data-players="2"] .az-opps .az-board {
+      max-height: 250px !important;
+    }
+    #game-root .az-me {
+      grid-area: me !important;
+      width: min(100%, 500px) !important;
+      justify-self: center !important;
+      align-self: start !important;
+      margin: 0 auto !important;
+      order: unset !important;
+    }
+    #game-root .az-me .az-board .az-head {
+      margin-bottom: 2px !important;
+    }
+    #game-root .az-actionbar {
+      font-size: 12px !important;
+      padding: 3px 6px !important;
+    }
+    #game-root .az-board .az-info {
+      font-size: 10.5px !important;
+      white-space: nowrap !important;
+    }
+  }
 </style>
 </head>
 <body>

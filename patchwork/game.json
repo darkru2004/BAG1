@@ -20,6 +20,6 @@
   "protocolVersion": 1,
   "networkVersion": 1,
   "orientation": "portrait",
-  "uiRevision": 1,
+  "uiRevision": 2,
   "spine": "assets/spine.webp"
 }
