@@ -1,0 +1,24 @@
+{
+  "id": "cartographers",
+  "nameKo": "지도제작자들",
+  "nameEn": "Cartographers",
+  "version": "1.0.0",
+  "players": {
+    "min": 2,
+    "max": 5
+  },
+  "leaguePlayers": [
+    2,
+    3,
+    4,
+    5
+  ],
+  "modes": [
+    "competitive",
+    "auto",
+    "multiplayer"
+  ],
+  "cover": "assets/cover.webp",
+  "protocolVersion": 1,
+  "networkVersion": 1
+}
