@@ -2,7 +2,7 @@
   "id": "ticket-to-ride-nordic",
   "nameKo": "티켓 투 라이드: 북유럽",
   "nameEn": "Ticket to Ride: Nordic Countries",
-  "version": "0.10.24-s2",
+  "version": "0.10.25-s2",
   "players": {
     "min": 2,
     "max": 3
