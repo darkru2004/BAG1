@@ -4184,7 +4184,7 @@ function s2PaintSelf(el,raw,active){
   }
 
   function s2NetStart(p) {
-    if(s2Net||p.gameVersion!==S2_GAME_VERSION||p.gameId!==S2_GAME_ID||p.network?.version!==1||p.players.length<2||p.players.length>4) return;
+    if(s2Net||p.gameVersion!==S2_GAME_VERSION||p.gameId!==S2_GAME_ID||p.network?.version!==1||p.players.length<2||p.players.length>5) return;
     mySeat=p.network.seat; isGuestMode=mySeat!==0; baNetMode=true;
     s2ActiveMatchId=p.matchId; s2MatchStartMs=performance.now();
     s2OnlineProfiles=p.players.map(x=>s2HumanProfile(x.profile,'참가자 '+(x.seat+1)));

@@ -3166,7 +3166,7 @@ function mount(container, ctx = {}) {
     if (msg.type === 'START' && msg.payload) {
       const p = msg.payload;
       if (p.gameId && p.gameId !== GAME_ID) return;
-      if(p.mode==='multiplayer'&&(p.gameVersion!==GAME_VERSION||p.network?.version!==1||p.players?.length<2||p.players?.length>4))return;
+      if(p.mode==='multiplayer'&&(p.gameVersion!==GAME_VERSION||p.network?.version!==1||p.players?.length<2||p.players?.length>5))return;
       const mid = p.matchId;
       if (!mid) return;
       if (completedMatches.has(mid)) {

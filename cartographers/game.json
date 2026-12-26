@@ -22,5 +22,6 @@
   "protocolVersion": 1,
   "networkVersion": 1,
   "uiRevision": 1,
-  "spine": "assets/spine.webp"
+  "spine": "assets/spine.webp",
+  "onlineBots": true
 }

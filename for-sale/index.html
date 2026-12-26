@@ -3837,7 +3837,7 @@ function buildBridgeFinishPayload(state) {
       return true;
     }
     function netStart(p){
-      if(s2Net||p.gameId!==BAS2_GAME_ID||p.gameVersion!==BAS2_GAME_VERSION||p.network?.version!==1||p.players.length<3||p.players.length>4)return;
+      if(s2Net||p.gameId!==BAS2_GAME_ID||p.gameVersion!==BAS2_GAME_VERSION||p.network?.version!==1||p.players.length<3||p.players.length>6)return;
       humanSeat=p.network.seat;bas2MatchId=p.matchId;bas2MatchStartMs=performance.now();setupCount=p.players.length;setupMode='base';
       applyBas2Roster(p.players.map(x=>({...x,name:'참가자 '+(x.seat+1)})));
       clearAiTimer();waitingModal=false;logs=[];selectedAdvisor=null;selectedSellCards=[];

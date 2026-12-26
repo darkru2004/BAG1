@@ -20,5 +20,6 @@
   "cover": "assets/cover.webp",
   "protocolVersion": 1,
   "spine": "assets/spine.webp",
-  "uiRevision": 1
+  "uiRevision": 1,
+  "onlineBots": true
 }
