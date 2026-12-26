@@ -1,0 +1,23 @@
+{
+  "id": "patchwork",
+  "nameKo": "패치워크",
+  "nameEn": "Patchwork",
+  "version": "1.0.0-s2",
+  "players": {
+    "min": 2,
+    "max": 2
+  },
+  "leaguePlayers": [
+    2
+  ],
+  "modes": [
+    "competitive",
+    "auto",
+    "multiplayer"
+  ],
+  "cover": "assets/cover.webp",
+  "bgm": "assets/bgm.mp3",
+  "protocolVersion": 1,
+  "networkVersion": 1,
+  "orientation": "portrait"
+}
