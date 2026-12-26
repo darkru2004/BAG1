@@ -15,11 +15,11 @@
     "auto",
     "multiplayer"
   ],
-  "cover": "assets/cover.webp",
+  "cover": "assets/cover.png",
   "bgm": "assets/bgm.mp3",
   "protocolVersion": 1,
   "networkVersion": 1,
   "orientation": "portrait",
-  "uiRevision": 2,
-  "spine": "assets/spine.webp"
+  "uiRevision": 3,
+  "spine": "assets/spine.png"
 }

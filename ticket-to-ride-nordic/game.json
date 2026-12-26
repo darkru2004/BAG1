@@ -17,9 +17,9 @@
     "multiplayer"
   ],
   "networkVersion": 1,
-  "cover": "assets/cover.webp",
+  "cover": "assets/cover.png",
   "protocolVersion": 1,
-  "spine": "assets/spine.webp",
-  "uiRevision": 1,
+  "spine": "assets/spine.png",
+  "uiRevision": 2,
   "onlineBots": true
 }

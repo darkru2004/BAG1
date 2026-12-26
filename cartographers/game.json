@@ -18,10 +18,10 @@
     "auto",
     "multiplayer"
   ],
-  "cover": "assets/cover.webp",
+  "cover": "assets/cover.png",
   "protocolVersion": 1,
   "networkVersion": 1,
-  "uiRevision": 1,
-  "spine": "assets/spine.webp",
+  "uiRevision": 2,
+  "spine": "assets/spine.png",
   "onlineBots": true
 }

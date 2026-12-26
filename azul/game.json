@@ -19,7 +19,7 @@
     "multiplayer"
   ],
   "networkVersion": 1,
-  "cover": "cover.webp",
+  "cover": "cover.png",
   "protocolVersion": 1,
   "packaging": "single-html-merged",
   "engines": [
@@ -31,6 +31,6 @@
   ],
   "notes": "BAS2 postMessage V1 + online multiplayer V1 (host-authoritative). Bot profile PNG enlarged without circular frame.",
   "onlineBots": true,
-  "uiRevision": 2,
-  "spine": "spine.webp"
+  "uiRevision": 3,
+  "spine": "spine.png"
 }
