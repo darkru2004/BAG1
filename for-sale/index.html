@@ -2837,18 +2837,60 @@ function buildBridgeFinishPayload(state) {
       pendingBidAmount = Math.min(state.players[humanSeat] ? state.players[humanSeat].coins : 0, state.highestBid + 1);
     }
 
+    let bas2PendingStart = null;
+    function syncSetupModalUI() {
+      const lockBas2Roster = bas2IsEmbedded && !!bas2MatchId && !s2Net;
+      if (lockBas2Roster && ROSTER.length >= 3 && ROSTER.length <= 6) {
+        setupCount = ROSTER.length;
+      }
+      $('modeSelector')?.querySelectorAll('.pill-opt').forEach(b => {
+        b.classList.toggle('active', b.dataset.val === setupMode);
+      });
+      $('countSelector')?.querySelectorAll('.pill-opt').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.val) === setupCount);
+        b.disabled = lockBas2Roster;
+        b.style.opacity = lockBas2Roster ? '0.45' : '';
+        b.style.cursor = lockBas2Roster ? 'not-allowed' : '';
+        b.title = lockBas2Roster ? 'BAS2에서 선택한 참가 인원을 유지합니다' : '';
+      });
+      $('tierSelector')?.querySelectorAll('.pill-opt').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.val) === setupSkill);
+        b.disabled = lockBas2Roster;
+        b.style.opacity = lockBas2Roster ? '0.45' : '';
+        b.style.cursor = lockBas2Roster ? 'not-allowed' : '';
+        b.title = lockBas2Roster ? 'BAS2에서 선택한 AI 캐릭터를 유지합니다' : '';
+      });
+      const chk = $('chkHiddenMoney');
+      if (chk && state) chk.checked = !!state.hiddenMoney;
+      const btnStart = $('btnStartGame');
+      if (btnStart) btnStart.textContent = bas2PendingStart ? '이 옵션으로 시작' : '게임 시작';
+    }
+
     function startNewGame() {
       clearAiTimer(); waitingModal = false; logs = [];
       selectedAdvisor = null; payRealtorFlag = false;
       selectedSellCards = []; useLawyerFlag = false;
-      const hiddenMoney = $('chkHiddenMoney').checked;
-      botRng = createRng((Date.now() ^ 0x5f3759df) >>> 0);
-      state = createGameState({ count: setupCount, mode: setupMode, seed: Date.now(), hiddenMoney });
-      addLog(`<strong>새 게임</strong> · [${setupMode === 'advisors' ? 'Advisors 확장' : '본편'}] ${setupCount}인 / AI Lv.${setupSkill} / 코인 ${hiddenMoney ? '비공개' : '공개'}`);
-      ['setupModal','resultModal','revealModal','lawyerModal','contractorModal'].forEach(id => $(id).classList.add('hidden'));
+      const lockBas2Roster = bas2IsEmbedded && !!bas2MatchId && !s2Net;
+      const hiddenMoney = Boolean($('chkHiddenMoney')?.checked);
+      const pending = bas2PendingStart;
+      bas2PendingStart = null;
+      if (lockBas2Roster && ROSTER.length >= 3 && ROSTER.length <= 6) {
+        setupCount = ROSTER.length;
+      } else if (ROSTER.length < setupCount) {
+        ROSTER = DEFAULT_ROSTER.slice(0, setupCount).map((r, i) => ({ ...r, seat: i, skill: r.isHuman ? r.skill : setupSkill }));
+      }
+      const seed = pending ? pending.seed : (Date.now() >>> 0);
+      botRng = createRng((seed ^ 0x5f3759df) >>> 0);
+      state = createGameState({ count: setupCount, mode: setupMode, seed, hiddenMoney });
+      addLog(`<strong>${pending ? 'BAS2 경기 시작' : '새 게임'}</strong> · [${setupMode === 'advisors' ? 'Advisors 확장' : '본편'}] ${setupCount}인 / AI Lv.${setupSkill} / 코인 ${hiddenMoney ? '비공개' : '공개'}`);
+      ['setupModal','resultModal','revealModal','lawyerModal','contractorModal'].forEach(id => $(id)?.classList.add('hidden'));
       saveActiveMatch();
       resetPendingBid();
       render();
+      if (pending) {
+        const firstAI = ROSTER.find(r => !r.isHuman && r.lines && Array.isArray(r.lines.start) && r.lines.start.length > 0);
+        if (firstAI) showCharLine(firstAI.seat, 'start');
+      }
       maybeScheduleAI();
     }
 
@@ -2885,7 +2927,7 @@ function buildBridgeFinishPayload(state) {
       const strip = $('rivalsStrip');
       strip.className = 'rivals-strip' + (view.count >= 5 ? ' dense' : '');
       strip.innerHTML = view.players.filter(p => p.seat !== humanSeat).map((p) => {
-        const r = ROSTER[p.seat];
+        const r = ROSTER[p.seat] || DEFAULT_ROSTER[p.seat % DEFAULT_ROSTER.length];
         const isTurn = (view.phase === 'hire' || view.phase === 'buy') && view.turnSeat === p.seat;
         const walletTxt = p.coins === null ? '?' : `${p.coins}`;
         let pill = '';
@@ -3338,10 +3380,10 @@ function buildBridgeFinishPayload(state) {
     });
 
     $('btnStartGame').onclick = startNewGame;
-    $('btnNewSetup').onclick = () => { if(s2Net){showToast('온라인 경기는 아카이브에서 종료하세요.');return;} clearAiTimer(); refreshResumeBar(); $('setupModal').classList.remove('hidden'); };
+    $('btnNewSetup').onclick = () => { if(s2Net){showToast('온라인 경기는 아카이브에서 종료하세요.');return;} clearAiTimer(); refreshResumeBar(); syncSetupModalUI(); $('setupModal').classList.remove('hidden'); };
     if ($('btnResumeGame')) $('btnResumeGame').onclick = () => { const s = loadSavedMatch(); if (s) resumeSavedMatch(s); };
     if ($('btnDiscardSave')) $('btnDiscardSave').onclick = () => { clearSavedMatch(); showToast('저장된 경기를 삭제했습니다'); };
-    $('btnPlayAgain').onclick = () => { if(s2Net)return; $('resultModal').classList.add('hidden'); $('setupModal').classList.remove('hidden'); };
+    $('btnPlayAgain').onclick = () => { if(s2Net)return; $('resultModal').classList.add('hidden'); syncSetupModalUI(); $('setupModal').classList.remove('hidden'); };
     const bgmAudio = (typeof Audio !== 'undefined') ? Object.assign(new Audio('assets/bgm.m4a'), { loop: true, volume: 0.28, preload: 'auto' }) : null;
     let bgmStarted = false;
     function syncSoundUI() {
@@ -3853,6 +3895,7 @@ function buildBridgeFinishPayload(state) {
           sendBas2Envelope('ERROR', { matchId, code: 'UNSUPPORTED_PLAYERS', message: `For Sale supports 3-6 players (got ${count})` });
           return;
         }
+        const hasExplicitMode = Boolean(payload.options && (payload.options.mode === 'advisors' || payload.options.mode === 'base'));
         const gameMode = payload.options && payload.options.mode === 'advisors' ? 'advisors' : 'base';
         const seed = Number.isFinite(Number(payload.seed)) ? (Number(payload.seed) >>> 0) : (Date.now() >>> 0);
 
@@ -3877,6 +3920,17 @@ function buildBridgeFinishPayload(state) {
         const tag = $('archiveStatusTag');
         if (tag) tag.textContent = 'BAS2 V1 연동 완료 · 실사 아트워크 93종 내장';
 
+        if (!hasExplicitMode) {
+          bas2PendingStart = { matchId, seed, count, hiddenMoney };
+          state = createGameState({ count, mode: gameMode, seed, hiddenMoney });
+          render();
+          ['resultModal','revealModal','lawyerModal','contractorModal'].forEach(id => $(id)?.classList.add('hidden'));
+          syncSetupModalUI();
+          $('setupModal')?.classList.remove('hidden');
+          return;
+        }
+
+        bas2PendingStart = null;
         clearAiTimer(); waitingModal = false; logs = [];
         selectedAdvisor = null; payRealtorFlag = false;
         selectedSellCards = []; useLawyerFlag = false;
