@@ -3,10 +3,21 @@
   "nameKo": "폭발 고양이",
   "nameEn": "Exploding Kittens",
   "version": "2.0.2",
-  "players": { "min": 2, "max": 4 },
-  "leaguePlayers": [2, 4],
-  "modes": ["competitive", "auto", "multiplayer"],
+  "players": {
+    "min": 2,
+    "max": 4
+  },
+  "leaguePlayers": [
+    2,
+    4
+  ],
+  "modes": [
+    "competitive",
+    "auto",
+    "multiplayer"
+  ],
   "cover": "assets/cover.webp",
   "protocolVersion": 1,
-  "networkVersion": 1
+  "networkVersion": 1,
+  "uiRevision": 1
 }

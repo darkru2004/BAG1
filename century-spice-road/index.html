@@ -55,6 +55,57 @@ function s2PaintSelf(el,raw,active){
  const label=document.createElement('span');label.className='s2-self-name';label.textContent=p.name;el.replaceChildren(pic,label);
 }
 </script>
+<style id="bas2-tablet-ui">
+
+/* BAS2 tablet-only presentation. Card kit reads --ba-tablet-zone-scale. */
+@media (min-width: 600px) and (min-height: 560px) {
+ #mountRoot .g-century-spice-road{--tu:min(calc(100vw / 750),calc(100vh / 1050));min-height:0;width:100%;height:100%;}
+ #mountRoot .csr-head.has-art{min-height:calc(54 * var(--tu));}
+ #mountRoot .csr-opps{flex-wrap:wrap;justify-content:center;gap:calc(8 * var(--tu));padding:calc(6 * var(--tu)) calc(12 * var(--tu));overflow-x:hidden;}
+ #mountRoot .csr-opps .csr-opp,#mountRoot .csr-opps.csr-many .csr-opp{flex:0 1 calc(50% - 7px);width:auto;min-width:0;max-width:calc(345 * var(--tu));height:calc(80 * var(--tu));}
+ #mountRoot .csr-opp-stand{width:calc(50 * var(--tu));height:calc(66 * var(--tu));flex-basis:calc(50 * var(--tu));}
+ #mountRoot .csr-opp-top{font-size:calc(14 * var(--tu));}
+ #mountRoot .csr-opp-line,#mountRoot .csr-opp-stat{font-size:calc(12 * var(--tu));}
+ #mountRoot .csr-opp-cubes{font-size:calc(13 * var(--tu));}
+ #mountRoot .csr-opp-cube-img{width:calc(16 * var(--tu));height:calc(16 * var(--tu));}
+ #mountRoot .csr-status{font-size:calc(14 * var(--tu));}
+ #mountRoot .csr-runner{margin:0 calc(8 * var(--tu));}
+ #mountRoot .csr-plaque-img{height:calc(31 * var(--tu));}
+ #mountRoot .csr-z-points{height:calc(185 * var(--tu));--ba-tablet-zone-scale:1.5;}
+ #mountRoot .csr-z-market{height:calc(155 * var(--tu));--ba-tablet-zone-scale:1.5;}
+ #mountRoot .csr-coin-bar,#mountRoot .csr-skip-bar{width:var(--ba-tablet-grid-w,100%);left:var(--ba-tablet-grid-x,0px);right:auto;grid-template-columns:repeat(var(--ba-tablet-grid-n,5),var(--ba-tablet-grid-card,1fr));gap:var(--ba-tablet-grid-gap,0px);padding:0;}
+ #mountRoot .csr-skip-bar{grid-template-columns:repeat(var(--ba-tablet-grid-n,6),var(--ba-tablet-grid-card,1fr));}
+ #mountRoot .csr-tray{width:min(calc(100% - 20px),calc(690 * var(--tu)));margin:0 auto;}
+ #mountRoot .csr-tray-head{padding-inline:calc(18 * var(--tu));}
+ #mountRoot .csr-tray-title .s2-self-pic{width:calc(32 * var(--tu));height:calc(32 * var(--tu));flex-basis:calc(32 * var(--tu));}
+ #mountRoot .csr-tray-title .s2-self-name{max-width:calc(110 * var(--tu));font-size:calc(12 * var(--tu));}
+ #mountRoot .csr-z-played{height:calc(78 * var(--tu));--ba-tablet-zone-scale:1.45;}
+ #mountRoot .csr-z-hand{height:calc(191 * var(--tu));--ba-tablet-zone-scale:1.45;}
+ #mountRoot .csr-bottom{min-height:calc(197 * var(--tu));}
+ #mountRoot .csr-rest.has-art{width:calc(124 * var(--tu));height:calc(51 * var(--tu));}
+ #mountRoot .csr-modal{max-width:calc(440 * var(--tu));}
+}
+@media (min-width: 600px) and (min-height: 560px) and (orientation:landscape) {
+ #mountRoot .g-century-spice-road{--tu:min(calc(100vw / 1200),calc(100vh / 660));display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto minmax(0,1fr);column-gap:calc(8 * var(--tu));}
+ #mountRoot .csr-head{grid-column:1/-1;grid-row:1;}
+ #mountRoot .csr-opps{grid-column:1/-1;grid-row:2;flex-wrap:nowrap;}
+ #mountRoot .csr-opps .csr-opp,#mountRoot .csr-opps.csr-many .csr-opp{flex:0 1 calc(25% - 7px);height:calc(64 * var(--tu));width:auto;min-width:0;max-width:calc(285 * var(--tu));}
+ #mountRoot .csr-opp-stand{height:calc(50 * var(--tu));width:calc(42 * var(--tu));flex-basis:calc(42 * var(--tu));}
+ #mountRoot .csr-status{grid-column:1/-1;grid-row:3;}
+ #mountRoot .csr-runner{grid-column:1;grid-row:4/9;justify-content:space-evenly;min-width:0;min-height:0;}
+ #mountRoot .csr-z-points{height:calc(169 * var(--tu));}
+ #mountRoot .csr-z-market{height:calc(145 * var(--tu));}
+ #mountRoot .csr-tray-head{grid-column:2;grid-row:4;}
+ #mountRoot .csr-tray{grid-column:2;grid-row:5;width:calc(100% - 20px);}
+ #mountRoot .csr-inline-chips{grid-column:2;grid-row:6;}
+ #mountRoot .csr-played-row{grid-column:2;grid-row:7;min-width:0;}
+ #mountRoot .csr-z-played{height:calc(66 * var(--tu));}
+ #mountRoot .csr-bottom{grid-column:2;grid-row:8;min-width:0;min-height:0;}
+ #mountRoot .csr-z-hand{height:100%;min-height:calc(130 * var(--tu));}
+ #mountRoot .g-century-spice-road > div:last-child{display:contents;}
+}
+
+</style>
 </head>
 <body>
 <div class="ba-host-bar">
@@ -268,7 +319,20 @@ function createEmbeddedCardKit({ root, definitions = [], backs = [], resolveArt 
     const doc = el.ownerDocument;
     const w = Math.max(el.clientWidth || 320, 120);
     const h = Math.max((typeof opts.heightLimit === 'function' ? opts.heightLimit() : el.clientHeight) || 96, 40);
-    const boxes = computeLayout(z, w, h);
+    // Tablet-only card geometry; no change to game state or the mobile layout.
+    const tabletScale = Number(el.ownerDocument.defaultView.getComputedStyle(el).getPropertyValue('--ba-tablet-zone-scale')) || 1;
+    const displayZone = tabletScale > 1 ? {...z, preferredCardPx:Math.round((z.preferredCardPx ?? 80)*tabletScale),gap:Math.round((z.gap ?? 4)*tabletScale)} : z;
+    const boxes = computeLayout(displayZone, w, h);
+    if (tabletScale > 1 && boxes.length && (z.id === 'points' || z.id === 'market')) {
+      const b = boxes[0], step = boxes.length > 1 ? boxes[1].x-b.x : b.w;
+      const cols = z.columns || boxes.length, gap = Math.max(0,step-b.w);
+      const wrap = el.parentElement;
+      wrap.style.setProperty('--ba-tablet-grid-x',b.x+'px');
+      wrap.style.setProperty('--ba-tablet-grid-w',(b.w*cols+gap*(cols-1))+'px');
+      wrap.style.setProperty('--ba-tablet-grid-n',String(cols));
+      wrap.style.setProperty('--ba-tablet-grid-card',b.w+'px');
+      wrap.style.setProperty('--ba-tablet-grid-gap',gap+'px');
+    }
 
     let stage = el.querySelector('.ba-card-stage');
     if (!stage) {
