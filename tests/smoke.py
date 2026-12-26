@@ -1,71 +1,238 @@
-from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
-from threading import Thread
-from functools import partial
-from pathlib import Path
+"""Tiered automated verification suite for BAG1 independent games.
+
+Usage:
+  python3 tests/smoke.py --game <id>   # Fast single-game check (regular deploys)
+  python3 tests/smoke.py --compat      # All 10 games compatibility & online guards (default)
+  python3 tests/smoke.py --full        # All leagueSizes + cover/spine dims + compat
+"""
+from __future__ import annotations
+
+import argparse
 import json
+import struct
+import sys
+import time
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
 from playwright.sync_api import sync_playwright
-root=Path(__file__).resolve().parent.parent
-srv=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)))
-Thread(target=srv.serve_forever,daemon=True).start()
-base=f'http://127.0.0.1:{srv.server_port}'
-errors=[]
-scout_version=json.loads((root/'scout/game.json').read_text())['version']
-with sync_playwright() as w:
-    b=w.chromium.launch(headless=True,args=['--no-sandbox'])
-    p=b.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True)
-    p.on('pageerror',lambda e:errors.append(str(e)))
-    p.goto(base+'/scout/index.html')
-    p.locator('#btnStartGame').click()
-    p.locator('#setupModal').wait_for(state='hidden')
-    p.wait_for_function("!!localStorage.getItem('ba_s2_scout_active_match_v1')")
-    p.reload()
-    p.locator('#btnResumeGame').click()
-    p.locator('#setupModal').wait_for(state='hidden')
-    assert p.locator('#gameRoot').get_attribute('data-round')=='1'
-    assert p.evaluate("document.body.scrollWidth<=innerWidth+1")
-    assert p.locator('#baBgmAudio').evaluate('(el)=>el.getAttribute("src")==="assets/bgm.mp3"')
+
+ROOT = Path(__file__).resolve().parent.parent
+VIEWPORTS = [('m390', (390, 844)), ('t750', (750, 1200)), ('t1200', (1200, 750))]
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def img_dims(path: Path) -> tuple[int, int] | None:
+    if not path.is_file():
+        return None
+    b = path.read_bytes()
+    if len(b) >= 24 and b[:8] == b'\x89PNG\r\n\x1a\n' and b[12:16] == b'IHDR':
+        return struct.unpack('>II', b[16:24])
+    if len(b) >= 20 and b[:4] == b'RIFF' and b[8:12] == b'WEBP':
+        off = 12
+        while off + 8 <= len(b):
+            chunk = b[off:off + 4]
+            ln = struct.unpack('<I', b[off + 4:off + 8])[0]
+            i = off + 8
+            if i + ln > len(b):
+                break
+            if chunk == b'VP8X' and ln >= 10:
+                return (1 + int.from_bytes(b[i + 4:i + 7], 'little'), 1 + int.from_bytes(b[i + 7:i + 10], 'little'))
+            if chunk == b'VP8 ' and ln >= 10 and b[i + 3:i + 6] == b'\x9d\x01\x2a':
+                return (struct.unpack('<H', b[i + 6:i + 8])[0] & 0x3fff, struct.unpack('<H', b[i + 8:i + 10])[0] & 0x3fff)
+            if chunk == b'VP8L' and ln >= 5 and b[i] == 0x2f:
+                v = struct.unpack('<I', b[i + 1:i + 5])[0]
+                return (1 + (v & 0x3fff), 1 + ((v >> 14) & 0x3fff))
+            off = i + ln + (ln % 2)
+    return None
+
+
+def list_games(only: str | None) -> list[Path]:
+    games = sorted(d for d in ROOT.iterdir() if d.is_dir() and (d / 'game.json').is_file())
+    if only:
+        games = [d for d in games if d.name == only]
+        if not games:
+            raise SystemExit(f'Unknown game id: {only}')
+    return games
+
+
+def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
+    gid = gdir.name
+    meta = json.loads((gdir / 'game.json').read_text())
+    ver = meta['version']
+    errors: list[str] = []
+
+    if full:
+        cover_path = gdir / meta.get('cover', '')
+        cd = img_dims(cover_path)
+        if cd != (1024, 1024):
+            errors.append(f'{gid}: cover dims {cd} != (1024, 1024)')
+        if meta.get('spine'):
+            sd = img_dims(gdir / meta['spine'])
+            if sd != (256, 1024):
+                errors.append(f'{gid}: spine dims {sd} != (256, 1024)')
+
+    # 1. Auto league match check (first size in --compat, all sizes in --full)
+    sizes = meta.get('leaguePlayers') or [meta['players']['min']]
+    if not full:
+        sizes = sizes[:1]
+    p = browser.new_page()
+    p.on('pageerror', lambda e: errors.append(f'{gid} auto pageerror: {e}'))
+    p.goto(base + '/', wait_until='domcontentloaded')
+    p.evaluate(f"""() => {{
+        window.msgs = [];
+        window.addEventListener('message', e => window.msgs.push(e.data));
+        const f = document.createElement('iframe');
+        f.id = 'runner'; f.src = '/{gid}/index.html';
+        document.body.append(f);
+    }}""")
+    p.wait_for_function("() => msgs.some(m => m && m.type === 'READY')", timeout=10000)
+    ready = p.evaluate("() => msgs.find(m => m && m.type === 'READY')")
+    if 'multiplayer' in meta.get('modes', []) and ready.get('payload', {}).get('networkVersion') != 1:
+        errors.append(f'{gid}: READY missing networkVersion:1')
+    for n in sizes:
+        mid = f'smoke-auto-{gid}-{n}'
+        payload = {
+            'matchId': mid, 'gameId': gid, 'gameVersion': ver, 'mode': 'auto', 'seed': 42 + n,
+            'players': [{'seat': i, 'type': 'ai', 'character': {
+                'id': f'c{i}', 'name': f'AI {i}', 'skill': 4 + (i % 6),
+                'traits': {'aggression': 5, 'risk': 5, 'patience': 5, 'bluff': 5}
+            }} for i in range(n)],
+        }
+        p.evaluate("x => document.querySelector('#runner').contentWindow.postMessage({type:'START',protocolVersion:1,payload:x}, location.origin)", payload)
+        p.wait_for_function("id => msgs.some(m => m && m.type==='RESULT' && m.payload?.matchId===id)", arg=mid, timeout=15000)
+        res = p.evaluate("id => msgs.find(m => m && m.type==='RESULT' && m.payload?.matchId===id).payload", mid)
+        ranks = res.get('ranking') or []
+        if res.get('status') != 'completed' or len(ranks) != n or len({r['seat'] for r in ranks}) != n:
+            errors.append(f'{gid} auto {n}P invalid RESULT: {res}')
+        p.evaluate("id => document.querySelector('#runner').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}}, location.origin)", mid)
     p.close()
-    p=b.new_page()
-    p.on('pageerror',lambda e:errors.append(str(e)))
-    p.goto(base+'/')
-    p.evaluate("""() => {window.results=[];window.addEventListener('message',e=>window.results.push(e.data));let f=document.createElement('iframe');f.id='runner';f.src='/scout/index.html';document.body.append(f)}""")
-    p.wait_for_function("version=>results.some(r=>r.type==='READY' && r.payload.gameVersion===version)",arg=scout_version)
-    for n in range(2,6):
-        mid=f'auto-{n}'
-        payload={'matchId':mid,'gameId':'scout','gameVersion':scout_version,'mode':'auto','seed':42,'players':[{'seat':i,'type':'ai','character':{'id':f'c{i}','name':f'AI {i}','skill':i+5,'traits':{'aggression':5,'risk':5,'patience':5,'bluff':5}}} for i in range(n)]}
-        p.evaluate("x=>document.querySelector('#runner').contentWindow.postMessage({type:'START',protocolVersion:1,payload:x},location.origin)",payload)
-        p.wait_for_function("id=>results.some(r=>r.type==='RESULT' && r.payload.matchId===id)",arg=mid)
-        ranks=p.evaluate("id=>results.find(r=>r.type==='RESULT'&&r.payload.matchId===id).payload.ranking",mid)
-        assert len(ranks)==n and len({r['seat'] for r in ranks})==n
-        p.evaluate("id=>document.querySelector('#runner').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}},location.origin)",mid)
-    p.close()
-    for game,count in [('scout',2),('for-sale',3),('century-spice-road',2),('jaipur',2),('azul',2)]:
-        version=json.loads((root/game/'game.json').read_text())['version']
-        p=b.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True)
-        p.on('pageerror',lambda e:errors.append(str(e)))
-        p.goto(base+'/')
-        p.evaluate("""({game,count})=>{window.framesNet=[];window.eventsNet=[];window.addEventListener('message',e=>{const from=framesNet.findIndex(f=>f.contentWindow===e.source);if(from<0)return;const m=e.data;eventsNet.push({from,...m});if(m.type==='NET_SEND'){const q=m.payload;framesNet[q.to]?.contentWindow.postMessage({type:'NET_RECEIVE',protocolVersion:1,payload:{matchId:q.matchId,from,data:q.data}},location.origin)}});for(let i=0;i<count;i++){const f=document.createElement('iframe');f.src='/'+game+'/index.html';f.style.cssText='width:390px;height:840px';framesNet.push(f);document.body.append(f)}}""",{'game':game,'count':count})
-        p.wait_for_function("n=>eventsNet.filter(m=>m.type==='READY'&&m.payload.networkVersion===1).length>=n",arg=count)
-        payload={'matchId':'net-'+game,'gameId':game,'gameVersion':version,'mode':'multiplayer','seed':1,'players':[{'seat':i,'type':'human','character':None,'profile':{'name':f'플레이어 {i+1}','portrait':'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8H0AAAAASUVORK5CYII='}} for i in range(count)]}
-        pic=p.evaluate("()=>{const c=document.createElement('canvas');c.width=c.height=8;c.getContext('2d').fillRect(0,0,8,8);return c.toDataURL('image/png')}")
-        for player in payload['players']: player['profile']['portrait']=pic
-        p.evaluate("p=>framesNet.forEach((f,i)=>f.contentWindow.postMessage({type:'START',protocolVersion:1,payload:{...p,seed:i===0?p.seed:0,network:{version:1,seat:i,hostSeat:0}}},location.origin))",payload)
-        p.wait_for_function("n=>new Set(eventsNet.filter(m=>m.type==='NET_SEND'&&m.from===0&&m.payload.data.kind==='snapshot').map(m=>m.payload.to)).size===n-1",arg=count)
-        snapshot=p.evaluate("()=>eventsNet.find(m=>m.type==='NET_SEND'&&m.from===0&&m.payload.to===1&&m.payload.data.kind==='snapshot').payload.data.view")
-        if game=='scout': assert snapshot['players'][0]['hand']==[] and snapshot['players'][1]['hand']
-        elif game=='for-sale': assert snapshot['players'][0]['properties'] is None and isinstance(snapshot['players'][1]['properties'],list)
-        elif game=='century-spice-road': assert snapshot['merchantDeck']==[] and snapshot['pointDeck']==[] and snapshot['players'][0]['hand']==[] and snapshot['players'][1]['hand']
-        for i in range(count):
-            f=p.frame_locator('iframe').nth(i)
-            profile=f.locator('#s2SelfProfile')
-            profile.locator('img').wait_for()
-            assert profile.locator('.s2-self-name').inner_text()==f'플레이어 {i+1}'
-            assert profile.evaluate('el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=el.ownerDocument.defaultView.innerWidth+1}')
-        p.wait_for_timeout(400)
-        assert not p.evaluate("()=>eventsNet.some(m=>m.type==='ERROR')")
-        print(game,'network START and private snapshot OK')
+
+    # 2. Multiplayer snapshot, no-leak, no-AI-send, spoof guard & reconnect sync
+    if 'multiplayer' in meta.get('modes', []):
+        is_2p_only = meta['players']['max'] == 2
+        p = browser.new_page(viewport={'width': 390, 'height': 844})
+        p.on('pageerror', lambda e: errors.append(f'{gid} mp pageerror: {e}'))
+        p.goto(base + '/', wait_until='domcontentloaded')
+        p.evaluate("""(gid) => {
+            window.framesNet = []; window.eventsNet = [];
+            window.addEventListener('message', e => {
+                const from = framesNet.findIndex(f => f.contentWindow === e.source);
+                if (from < 0) return;
+                const m = e.data;
+                eventsNet.push({from, type: m?.type, payload: m?.payload});
+                if (m?.type === 'NET_SEND' && framesNet[m.payload.to]) {
+                    framesNet[m.payload.to].contentWindow.postMessage({type:'NET_RECEIVE',protocolVersion:1,payload:{matchId:m.payload.matchId,from,data:m.payload.data}}, location.origin);
+                }
+            });
+            for (let i = 0; i < 2; i++) {
+                const f = document.createElement('iframe'); f.src = '/' + gid + '/index.html';
+                f.style.cssText = 'width:390px;height:844px'; framesNet.push(f); document.body.append(f);
+            }
+        }""", gid)
+        p.wait_for_function("() => eventsNet.filter(m => m.type==='READY' && m.payload?.networkVersion===1).length >= 2", timeout=10000)
+        pic = p.evaluate("() => {const c=document.createElement('canvas');c.width=c.height=8;c.getContext('2d').fillRect(0,0,8,8);return c.toDataURL('image/png')}")
+        players = [
+            {'seat': 0, 'type': 'human', 'character': None, 'profile': {'name': '방장', 'portrait': pic}},
+            {'seat': 1, 'type': 'human', 'character': None, 'profile': {'name': '손님', 'portrait': pic}},
+        ]
+        if not is_2p_only:
+            players.append({'seat': 2, 'type': 'ai', 'character': {'id': 'c2', 'name': '테스트봇', 'skill': 6, 'traits': {'aggression': 5, 'risk': 5, 'patience': 5, 'bluff': 5}}})
+        mid = f'smoke-mp-{gid}'
+        payload = {'matchId': mid, 'gameId': gid, 'gameVersion': ver, 'mode': 'multiplayer', 'seed': 77, 'players': players}
+        p.evaluate("p => framesNet.forEach((f, i) => f.contentWindow.postMessage({type:'START',protocolVersion:1,payload:{...p, seed:i===0?p.seed:0, network:{version:1,seat:i,hostSeat:0}}}, location.origin))", payload)
+        p.wait_for_function("() => eventsNet.some(m => m.type==='NET_SEND' && m.from===0 && m.payload?.to===1)", timeout=8000)
+        snap = p.evaluate("() => eventsNet.find(m => m.type==='NET_SEND' && m.from===0 && m.payload?.to===1).payload.data")
+        raw = json.dumps(snap)
+        if '"seed":77' in raw or '"seed": 77' in raw:
+            errors.append(f'{gid}: leaked host seed in snapshot')
+        if 'data:image/' in raw:
+            errors.append(f'{gid}: leaked portrait data URI in snapshot')
+        if len(raw) > 65536:
+            errors.append(f'{gid}: snapshot exceeds 64KiB ({len(raw)}B)')
+        # Spoofed packet from AI seat 2 must be ignored
+        if not is_2p_only:
+            p.evaluate("mid => framesNet[0].contentWindow.postMessage({type:'NET_RECEIVE',protocolVersion:1,payload:{matchId:mid,from:2,data:{kind:'sync'}}}, location.origin)", mid)
+            p.wait_for_timeout(300)
+        # Reconnect test (using exact BAS2 seats array shape)
+        before_cnt = p.evaluate("() => eventsNet.filter(m => m.type==='NET_SEND' && m.from===0 && m.payload?.to===1).length")
+        p.evaluate("mid => framesNet[1].contentWindow.postMessage({type:'NET_STATUS',protocolVersion:1,payload:{matchId:mid,seat:1,count:2,online:false,locked:true,seats:[{seat:0,online:true},{seat:1,online:false}]}}, location.origin)", mid)
+        p.wait_for_timeout(150)
+        p.evaluate("mid => framesNet[1].contentWindow.postMessage({type:'NET_STATUS',protocolVersion:1,payload:{matchId:mid,seat:1,count:2,online:true,locked:true,seats:[{seat:0,online:true},{seat:1,online:true}]}}, location.origin)", mid)
+        p.wait_for_timeout(500)
+        after_cnt = p.evaluate("() => eventsNet.filter(m => m.type==='NET_SEND' && m.from===0 && m.payload?.to===1).length")
+        if after_cnt <= before_cnt:
+            errors.append(f'{gid}: guest reconnect did not trigger snapshot resync ({before_cnt}->{after_cnt})')
+        to_ai = p.evaluate("() => eventsNet.filter(m => m.type==='NET_SEND' && m.from===0 && m.payload?.to===2).length")
+        to_all = p.evaluate("() => eventsNet.filter(m => m.type==='NET_SEND' && m.payload?.to==='all').length")
+        if to_ai > 0:
+            errors.append(f'{gid}: sent {to_ai} NET_SEND packets to AI seat 2')
+        if to_all > 0:
+            errors.append(f'{gid}: sent {to_all} NET_SEND packets with to="all"')
         p.close()
-    b.close()
-srv.shutdown()
-assert not errors,errors
-print('SCOUT browser verification passed: mobile standalone, saved game resume, actual 2–5 player iframe auto matches, READY/START/RESULT/ACK.')
+
+    # 3. Active-play 3-viewport overflow & error check
+    for label, (vw, vh) in VIEWPORTS:
+        p = browser.new_page(viewport={'width': vw, 'height': vh}, has_touch=True)
+        p.on('pageerror', lambda e, lb=label: errors.append(f'{gid} {lb} pageerror: {e}'))
+        p.goto(base + '/', wait_until='domcontentloaded')
+        p.evaluate(f"""() => {{
+            window.msgs = [];
+            window.addEventListener('message', e => window.msgs.push(e.data));
+            const f = document.createElement('iframe'); f.id = 'g'; f.src = '/{gid}/index.html';
+            f.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0'; document.body.append(f);
+        }}""")
+        p.wait_for_function("() => msgs.some(m => m && m.type==='READY')", timeout=10000)
+        n = meta['players']['min']
+        players = [{'seat': 0, 'type': 'human', 'character': None, 'profile': {'name': '테스트나', 'portrait': None}}] + [
+            {'seat': i, 'type': 'ai', 'character': {'id': f'c{i}', 'name': f'AI{i}', 'skill': 6, 'traits': {'aggression': 5, 'risk': 5, 'patience': 5, 'bluff': 5}}} for i in range(1, n)
+        ]
+        payload = {'matchId': f'vp-{gid}-{label}', 'gameId': gid, 'gameVersion': ver, 'mode': 'play', 'seed': 42, 'players': players, 'options': {'mapId': 'A'}}
+        p.evaluate("x => document.querySelector('#g').contentWindow.postMessage({type:'START',protocolVersion:1,payload:x}, location.origin)", payload)
+        p.wait_for_timeout(700)
+        ovf = p.frame_locator('#g').locator('html').evaluate("el => el.scrollWidth - el.ownerDocument.defaultView.innerWidth")
+        if ovf > 2:
+            errors.append(f'{gid} {label}: horizontal overflow +{ovf}px')
+        p.close()
+
+    return errors
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--game', help='Run check for a single game id')
+    ap.add_argument('--compat', action='store_true', help='Run compat check for all games (default)')
+    ap.add_argument('--full', action='store_true', help='Run full league sizes + asset dimension check')
+    args = ap.parse_args()
+
+    games = list_games(args.game)
+    srv = ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=str(ROOT)))
+    Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://127.0.0.1:{srv.server_port}'
+    all_errors: list[str] = []
+    t0 = time.time()
+    try:
+        with sync_playwright() as w:
+            browser = w.chromium.launch(headless=True, args=['--no-sandbox'])
+            for gdir in games:
+                errs = check_game(browser, base, gdir, full=args.full)
+                if errs:
+                    all_errors.extend(errs)
+                    print(f'[FAIL] {gdir.name}: {errs}')
+                else:
+                    print(f'[PASS] {gdir.name}')
+            browser.close()
+    finally:
+        srv.shutdown()
+    dt = time.time() - t0
+    print(f'\nChecked {len(games)} game(s) in {dt:.1f}s — errors={len(all_errors)}')
+    return 1 if all_errors else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

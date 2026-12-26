@@ -19,5 +19,6 @@
   "bgm": "assets/bgm.mp3",
   "protocolVersion": 1,
   "networkVersion": 1,
-  "orientation": "portrait"
+  "orientation": "portrait",
+  "uiRevision": 1
 }

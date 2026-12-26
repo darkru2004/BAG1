@@ -1308,15 +1308,17 @@ function s2PaintSelf(el,raw,active){
  .modal-card{max-width:calc(520 * var(--tu));}
 }
 @media (min-width: 600px) and (min-height: 560px) and (orientation:landscape) {
- .game-shell{--tu:min(calc(100vw / 1200),calc(100vh / 660));}
- .rivals-strip .rival-stand-slot,.rivals-strip.dense .rival-stand-slot{height:calc(86 * var(--tu)) !important;}
- .rivals-strip .rival-card{max-width:calc(200 * var(--tu)) !important;}
+ .game-shell{--tu:min(calc(100vw / 1200),calc(100vh / 720));}
+ .rivals-strip .rival-stand-slot,.rivals-strip.dense .rival-stand-slot{height:calc(72 * var(--tu)) !important;}
+ .rivals-strip .rival-card{max-width:calc(190 * var(--tu)) !important;}
+ .table-area{min-height:0;overflow:visible;gap:calc(6 * var(--tu));justify-content:center !important;}
  .offers-row,.offers-row.two-rows,.offers-row.two-rows.cols-2,.offers-row.two-rows.cols-3{flex-wrap:nowrap !important;width:100% !important;max-width:calc(1080 * var(--tu)) !important;gap:calc(12 * var(--tu)) !important;}
- .offers-row.two-rows.cols-2 > :is(.prop-card.v24-prop,.adv-card,.check-card),.offers-row.two-rows.cols-3 > :is(.prop-card.v24-prop,.adv-card,.check-card),.offers-row:not(.two-rows) > :is(.prop-card.v24-prop,.adv-card,.check-card){flex:0 1 calc(138 * var(--tu)) !important;width:calc(138 * var(--tu)) !important;min-width:0 !important;max-width:calc(148 * var(--tu)) !important;}
- .dock-shelf-grid .my-hand-tray,.dock-shelf-grid.cards-only .my-hand-tray,.money-rack-tray{min-height:calc(92 * var(--tu)) !important;max-height:calc(102 * var(--tu)) !important;}
- .dock-shelf-grid .mini-prop.v24-mini,.dock-shelf-grid.cards-only .mini-prop.v24-mini{width:calc(61 * var(--tu)) !important;height:calc(86 * var(--tu)) !important;}
- .dock-shelf-grid .mini-adv{width:calc(66 * var(--tu));height:calc(90 * var(--tu));}
- .art-action-btn img{height:calc(49 * var(--tu)) !important;}
+ .offers-row.two-rows.cols-2 > :is(.prop-card.v24-prop,.adv-card,.check-card),.offers-row.two-rows.cols-3 > :is(.prop-card.v24-prop,.adv-card,.check-card),.offers-row:not(.two-rows) > :is(.prop-card.v24-prop,.adv-card,.check-card){flex:0 1 calc(128 * var(--tu)) !important;width:calc(128 * var(--tu)) !important;min-width:0 !important;max-width:calc(136 * var(--tu)) !important;}
+ .pot-row{margin-top:calc(2 * var(--tu));position:relative;z-index:2;}
+ .dock-shelf-grid .my-hand-tray,.dock-shelf-grid.cards-only .my-hand-tray,.money-rack-tray{min-height:calc(82 * var(--tu)) !important;max-height:calc(94 * var(--tu)) !important;}
+ .dock-shelf-grid .mini-prop.v24-mini,.dock-shelf-grid.cards-only .mini-prop.v24-mini{width:calc(56 * var(--tu)) !important;height:calc(78 * var(--tu)) !important;}
+ .dock-shelf-grid .mini-adv{width:calc(60 * var(--tu));height:calc(82 * var(--tu));}
+ .art-action-btn img{height:calc(46 * var(--tu)) !important;}
 }
 
 </style>
@@ -3253,7 +3255,7 @@ function buildBridgeFinishPayload(state) {
     function handleHumanMove(move) {
       if (!state || waitingModal) return;
       if(s2Net?.role==='guest'){s2Net.move(move);return;}
-      if(s2Net){if(netApply(humanSeat,move))s2Net.publish();return;}
+      if(s2Net){netApply(humanSeat,move);return;}
       const res = applyMove(state, humanSeat, move, { mutate: true });
       if (!res.ok) { showToast(`허용되지 않음 (${res.reason})`); return; }
       if (move.type === 'play_advisor') { selectedAdvisor = null; payRealtorFlag = false; }
@@ -3269,17 +3271,20 @@ function buildBridgeFinishPayload(state) {
 
     function maybeScheduleAI() {
       clearAiTimer();
-      if(s2Net)return;
+      if(s2Net?.role==='guest')return;
       if (!state || state.phase === 'finished' || waitingModal) return;
+      const isBotSeat = s => !(ROSTER[s]?.isHuman ?? (s === 0));
+      const publishIfHost = () => { if (s2Net?.role === 'host') s2Net.publish(); };
 
       if (state.phase === 'hire' || state.phase === 'buy') {
         const seat = state.turnSeat;
-        if (seat === null || seat === 0) return;
+        if (seat === null || !isBotSeat(seat)) return;
         aiTimer = setTimeout(() => {
+          if (!state || state.phase === 'finished' || !isBotSeat(seat)) return;
           const rAI = ROSTER[seat] || {}; const move = chooseAIMove(state, seat, rAI.skill || setupSkill, botRng, rAI.traits || null);
           const res = applyMove(state, seat, move, { mutate: true });
           if (res.ok) processLastEvent();
-          render();
+          render(); publishIfHost();
           if (!waitingModal) {
             if (state.phase === 'finished') showResultModal();
             else maybeScheduleAI();
@@ -3287,13 +3292,14 @@ function buildBridgeFinishPayload(state) {
         }, 480);
       } else if (state.phase === 'sell') {
         if (state.sellSubPhase === 'submit') {
-          const nextAI = state.players.find(p => p.seat !== 0 && p.pendingSell === null);
+          const nextAI = state.players.find(p => isBotSeat(p.seat) && p.pendingSell === null);
           if (!nextAI) return;
           aiTimer = setTimeout(() => {
+            if (!state || state.phase === 'finished' || !isBotSeat(nextAI.seat)) return;
             const rAI = ROSTER[nextAI.seat] || {}; const move = chooseAIMove(state, nextAI.seat, rAI.skill || setupSkill, botRng, rAI.traits || null);
             const res = applyMove(state, nextAI.seat, move, { mutate: true });
             if (res.ok) processLastEvent();
-            render();
+            render(); publishIfHost();
             if (!waitingModal) {
               if (state.phase === 'finished') showResultModal();
               else maybeScheduleAI();
@@ -3301,12 +3307,13 @@ function buildBridgeFinishPayload(state) {
           }, 360);
         } else {
           const seat = state.turnSeat;
-          if (seat === null || seat === 0) return;
+          if (seat === null || !isBotSeat(seat)) return;
           aiTimer = setTimeout(() => {
+            if (!state || state.phase === 'finished' || !isBotSeat(seat)) return;
             const rAI = ROSTER[seat] || {}; const move = chooseAIMove(state, seat, rAI.skill || setupSkill, botRng, rAI.traits || null);
             const res = applyMove(state, seat, move, { mutate: true });
             if (res.ok) processLastEvent();
-            render();
+            render(); publishIfHost();
             if (!waitingModal) {
               if (state.phase === 'finished') showResultModal();
               else maybeScheduleAI();
@@ -3784,6 +3791,7 @@ function buildBridgeFinishPayload(state) {
       if(seat===humanSeat){selectedAdvisor=null;payRealtorFlag=false;selectedSellCards=[];useLawyerFlag=false;}
       processLastEvent();render();s2Net.publish();
       if(state.phase==='finished'&&!waitingModal)showResultModal();
+      else maybeScheduleAI();
       return true;
     }
     function netStart(p){
@@ -3797,7 +3805,7 @@ function buildBridgeFinishPayload(state) {
         receive:v=>{netView=v;state=v;selectedSellCards=[];selectedAdvisor=null;payRealtorFlag=false;useLawyerFlag=false;resetPendingBid();processLastEvent();render();if(state.phase==='finished'&&!waitingModal)showResultModal();},
         status:msg=>{const tag=$('archiveStatusTag');if(tag)tag.textContent=msg;}
       });
-      if(humanSeat===0){state=createGameState({count:setupCount,mode:'base',seed:p.seed>>>0,hiddenMoney:false});resetPendingBid();render();s2Net.publish();}else{s2Net.sync();}
+      if(humanSeat===0){state=createGameState({count:setupCount,mode:'base',seed:p.seed>>>0,hiddenMoney:false});resetPendingBid();render();s2Net.publish();maybeScheduleAI();}else{s2Net.sync();}
     }
     function handleBas2Message(event) {
       if (!event || !event.data || typeof event.data !== 'object') return;

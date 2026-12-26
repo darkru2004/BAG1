@@ -2902,12 +2902,12 @@ function mount(container, ctx = {}) {
 
   function scheduleBot() {
     if (botTimer) clearTimeout(botTimer);
-    if (disposed || state.phase === 'game_over' || ctx.net) return;
+    if (disposed || state.phase === 'game_over' || isGuest) return;
     if (state.players[state.turn]?.isBot) {
       botTimer = setTimeout(() => {
-        if (disposed) return;
+        if (disposed || state.phase === 'game_over' || !state.players[state.turn]?.isBot) return;
         const m = botChoose(state);
-        if (m) performMove(m);
+        if (m) performMove(m, true);
       }, 600);
     }
   }

@@ -5032,7 +5032,7 @@ window.BA_TTR_MODULE = BA_TTR_MODULE;
       }
       const isNet = pl.mode === 'multiplayer' && pl.network?.version === 1;
       const localSeat = isNet ? (Number(pl.network.seat) || 0) : 0;
-      const net = isNet ? createHostNetBridge(pl.matchId, localSeat) : null;
+      const net = isNet ? createHostNetBridge(pl.matchId, localSeat, resolvedPlayers) : null;
       startMatch({
         players: resolvedPlayers,
         seed: pl.seed ?? (Date.now() >>> 0),
@@ -5062,18 +5062,23 @@ window.BA_TTR_MODULE = BA_TTR_MODULE;
 
   // Online Multiplayer V1 Adapter (BAS2 V1.11: NET_SEND / NET_RECEIVE / NET_STATUS)
   let currentNetAdapter = null;
-  function createHostNetBridge(matchId, localSeat) {
+  function createHostNetBridge(matchId, localSeat, players = []) {
     const listeners = new Set();
     let moveHandler = null;
     let rev = 0;
     let lastState = null;
     const seenActionIds = new Set();
+    const humanSeats = new Set(
+      (players || [])
+        .map((p, i) => (p && p.human === false) ? -1 : (Number.isInteger(p?.seat) ? p.seat : i))
+        .filter(s => s > 0)
+    );
     const api = {
       role: localSeat === 0 ? 'host' : 'guest',
       seat: localSeat,
       lost: false,
       view: null,
-      isRemote: (s) => s !== localSeat,
+      isRemote: (s) => localSeat === 0 ? humanSeats.has(s) : (s !== localSeat),
       on(ev, fn) {
         if (ev === 'view' && typeof fn === 'function') listeners.add(fn);
         return () => listeners.delete(fn);
@@ -5085,8 +5090,15 @@ window.BA_TTR_MODULE = BA_TTR_MODULE;
         rev++;
         const count = state?.players?.length || 0;
         for (let s = 1; s < count; s++) {
+          if (!humanSeats.has(s)) continue;
           const masked = BA_TTR_MODULE.viewFor(state, s);
           sendHost('NET_SEND', { matchId, to: s, data: { kind: 'view', rev, view: masked } });
+        }
+      },
+      end(result) {
+        if (localSeat !== 0) return;
+        for (const s of humanSeats) {
+          sendHost('NET_SEND', { matchId, to: s, data: { kind: 'end', rev, result } });
         }
       },
       move(moveObj) {
@@ -5096,7 +5108,11 @@ window.BA_TTR_MODULE = BA_TTR_MODULE;
         return true;
       },
       note(kind, payload) {
-        sendHost('NET_SEND', { matchId, to: localSeat === 0 ? 'all' : 0, data: { kind, payload } });
+        if (localSeat === 0) {
+          for (const s of humanSeats) sendHost('NET_SEND', { matchId, to: s, data: { kind, payload } });
+        } else {
+          sendHost('NET_SEND', { matchId, to: 0, data: { kind, payload } });
+        }
       },
       requestSync() {
         if (localSeat !== 0) sendHost('NET_SEND', { matchId, to: 0, data: { kind: 'sync-req' } });
@@ -5108,14 +5124,20 @@ window.BA_TTR_MODULE = BA_TTR_MODULE;
           rev = data.rev ?? rev;
           api.view = data.view;
           for (const fn of listeners) try { fn(data.view); } catch {}
-        } else if (data.kind === 'move' && localSeat === 0 && moveHandler) {
+        } else if (data.kind === 'end' && localSeat !== 0 && data.result) {
+          const st = api.view;
+          if (st && st.phase !== 'ended') {
+            api.view = { ...st, phase: 'ended' };
+            for (const fn of listeners) try { fn(api.view); } catch {}
+          }
+        } else if (data.kind === 'move' && localSeat === 0 && moveHandler && humanSeats.has(from)) {
           if (data.actionId && seenActionIds.has(data.actionId)) return; // duplicate action guard
           if (data.actionId) {
             seenActionIds.add(data.actionId);
             if (seenActionIds.size > 500) seenActionIds.clear();
           }
           moveHandler(from, data.move);
-        } else if (data.kind === 'sync-req' && localSeat === 0) {
+        } else if (data.kind === 'sync-req' && localSeat === 0 && humanSeats.has(from)) {
           const st = lastState || currentHandle?.getState?.();
           if (st) sendHost('NET_SEND', { matchId, to: from, data: { kind: 'view', rev, view: BA_TTR_MODULE.viewFor(st, from) } });
         }

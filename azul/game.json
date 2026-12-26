@@ -30,5 +30,6 @@
     "sdk/src/fx.js"
   ],
   "notes": "BAS2 postMessage V1 + online multiplayer V1 (host-authoritative). Bot profile PNG enlarged without circular frame.",
-  "onlineBots": true
+  "onlineBots": true,
+  "uiRevision": 1
 }

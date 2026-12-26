@@ -19,5 +19,6 @@
   "networkVersion": 1,
   "cover": "assets/cover.webp",
   "protocolVersion": 1,
-  "spine": "assets/spine.webp"
+  "spine": "assets/spine.webp",
+  "uiRevision": 1
 }

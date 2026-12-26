@@ -513,6 +513,47 @@
     display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px;
   }
   .modal-btn-row .modal-img-btn { margin: 0; width: 132px; }
+
+  /* Tablet portrait (750x1200): widen shell and enforce strictly square 11x11 board */
+  @media (min-width: 600px) and (min-height: 700px) and (orientation: portrait) {
+    #app { max-width: 750px; padding: 12px 20px 14px; gap: 8px; }
+    .top-hud { height: 70px; gap: 10px; }
+    .edicts-row { width: 100%; max-width: 580px; margin: 0 auto; gap: 12px; padding: 0 4px 6px; }
+    .board-wrap { display: flex; align-items: center; justify-content: center; width: 100%; }
+    .board-frame { width: min(100%, 600px); height: auto !important; max-height: 100%; aspect-ratio: 1 / 1; margin: 0 auto; }
+    .col-labels, .row-labels { font-size: 11px; }
+    .track-row, .dock { width: 100%; max-width: 640px; margin: 0 auto; }
+  }
+
+  /* Tablet landscape (1200x750): full-width 2-column layout (big square board left, edicts/controls right) */
+  @media (min-width: 700px) and (min-height: 500px) and (orientation: landscape) {
+    #app {
+      max-width: 1280px; width: 100%; padding: 10px 20px 14px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(380px, 0.95fr);
+      grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
+      grid-template-areas:
+        "hud hud"
+        "board opps"
+        "board edicts"
+        "board status"
+        "board track"
+        "board dock";
+      column-gap: 20px; row-gap: 8px;
+      align-items: center;
+    }
+    .top-hud { grid-area: hud; height: 60px; }
+    .board-wrap { grid-area: board; width: 100%; height: 100%; min-height: 0; align-self: stretch; display: flex; align-items: center; justify-content: center; padding: 0; }
+    .board-frame { width: min(100%, calc(100dvh - 104px)); height: auto !important; max-width: 100%; max-height: 100%; aspect-ratio: 1 / 1; }
+    .col-labels, .row-labels { font-size: 11px; }
+    .opp-strip { grid-area: opps; justify-content: flex-start; flex-wrap: wrap; margin: 0; }
+    .edicts-row { grid-area: edicts; width: 100%; max-width: 540px; gap: 10px; padding: 0; margin: 0; }
+    .status-banner { grid-area: status; margin: 0; }
+    .track-row { grid-area: track; width: 100%; margin: 0; }
+    .dock { grid-area: dock; width: 100%; height: auto; align-self: start; padding-top: 4px; gap: 12px; }
+    .explore-card { width: 120px; height: 180px; }
+    .dock-right { height: 150px; }
+  }
 </style>
 </head>
 <body>
@@ -3075,10 +3116,29 @@ function buildPublicSnapshot(forSeat) {
   };
 }
 
+function hostAutoSubmitAIMoves() {
+  if (!isNetHost() || !state || state.finished) return;
+  const card = CARD_BY_ID[state.currentCardId];
+  if (!card) return;
+  const n = state.players.length;
+  const isAmbush = card.type === 'ambush';
+  for (let s = 0; s < n; s++) {
+    const pl = state.players[s];
+    if (!pl?.isBot || netPendingMoves[s]) continue;
+    const targetSeat = isAmbush ? (s + card.dir + n) % n : s;
+    const mv = chooseAIMove(state.boards[targetSeat], card, state.edicts, state.seasonIndex, pl, state.ruinsActive, nextRng);
+    if (mv) {
+      netPendingMoves[s] = { ok: true, targetSeat, coords: mv.coords, terrain: isAmbush ? TERRAINS.MONSTER : mv.terrain, shapeCoin: !isAmbush && !!mv.coin, isAmbush };
+    }
+  }
+  netSubmittedSeats = Object.keys(netPendingMoves).map(Number);
+}
+
 function hostBroadcastState() {
   if (!isNetHost() || !state) return;
   netSubmittedSeats = Object.keys(netPendingMoves).map(Number);
   for (let s = 1; s < state.players.length; s++) {
+    if (state.players[s]?.isBot) continue;
     netSend(s, buildPublicSnapshot(s));
   }
 }
@@ -3155,6 +3215,7 @@ function hostValidateAndApplyOnlineMove(fromSeat, data) {
   }
   netSeenActions[fromSeat].add(actionId);
   netPendingMoves[fromSeat] = v;
+  hostAutoSubmitAIMoves();
   netSubmittedSeats = Object.keys(netPendingMoves).map(Number);
   if (fromSeat === netSeat) netSubmittedMyTurn = true;
   if (Object.keys(netPendingMoves).length < state.players.length) {
@@ -3176,6 +3237,7 @@ function hostValidateAndApplyOnlineMove(fromSeat, data) {
     netRevision++;
     spawnFxPop('매복 완료!', true);
     drawNextCard();
+    hostAutoSubmitAIMoves();
     hostBroadcastState();
     return;
   }
@@ -3187,6 +3249,7 @@ function hostValidateAndApplyOnlineMove(fromSeat, data) {
   } else {
     drawNextCard();
   }
+  hostAutoSubmitAIMoves();
   hostBroadcastState();
 }
 
@@ -3285,6 +3348,7 @@ window.addEventListener('message', (ev) => {
       if (isNetHost()) {
         initGame({ count: payload.players.length, mapId: payload.options?.mapId || 'A', seed: payload.seed ?? Date.now(), players: payload.players });
         viewingSeat = 0;
+        hostAutoSubmitAIMoves();
         hostBroadcastState();
       } else {
         const roster = normalizeRoster(payload.players, payload.players.length, 'normal');
@@ -3316,6 +3380,7 @@ window.addEventListener('message', (ev) => {
     const data = payload.data;
     if (!data || typeof data !== 'object') return;
     if (isNetHost()) {
+      if (!Number.isInteger(from) || from <= 0 || from >= (state?.players?.length || 0) || state?.players?.[from]?.isBot) return;
       if (data.kind === 'REQUEST_STATE') netSend(from, buildPublicSnapshot(from));
       else if (data.kind === 'SUBMIT_MOVE') hostValidateAndApplyOnlineMove(from, data);
     } else if (isNetGuest()) {

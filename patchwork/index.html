@@ -1991,11 +1991,13 @@ window.addEventListener("message", ev => {
   } else if (msg.type === "NET_RECEIVE") {
     handleNetReceive(msg.payload);
   } else if (msg.type === "NET_STATUS") {
-    const st = msg.payload?.status || "";
+    const p = msg.payload || {};
+    const st = p.status || "";
+    const online = typeof p.online === "boolean" ? p.online : !(st === "disconnected" || st === "error");
     if (isOnline) {
-      const warn = st === "disconnected" || st === "error";
+      const warn = !online;
       setNetBadge(warn ? "연결 불안정" : (mySeat === 0 ? "호스트 · 온라인" : "게스트 · 온라인"), warn);
-      if ((st === "reconnected" || st === "connected") && mySeat !== 0) netSend({ kind: "SYNC_REQ", seat: mySeat });
+      if ((online || st === "reconnected" || st === "connected") && mySeat !== 0) netSend({ kind: "SYNC_REQ", seat: mySeat });
     }
   } else if (msg.type === "NET_ERROR") {
     if (isOnline) setNetBadge("네트워크 오류", true);

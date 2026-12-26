@@ -4196,7 +4196,7 @@ function s2PaintSelf(el,raw,active){
       receive:v=>{applyGuestView(v);if(v.matchOver){s2Post('RESULT',{matchId:p.matchId,gameId:S2_GAME_ID,gameVersion:S2_GAME_VERSION,status:'completed',ranking:computeCompetitionRanking(state.players),durationMs:Math.max(0,Math.round(performance.now()-s2MatchStartMs))});}},
       status:baSetStatus
     });
-    activeNet={role:isGuestMode?'guest':'host',move:m=>s2Net.move(m),publish:()=>s2Net.publish(),isRemote:seat=>seat!==0};
+    activeNet={role:isGuestMode?'guest':'host',move:m=>s2Net.move(m),publish:()=>s2Net.publish(),isRemote:seat=>seat!==0&&!!players[seat]?.isHuman};
     document.getElementById('setupModal')?.classList.add('hidden');
     document.getElementById('resultModal')?.classList.add('hidden');
     if(isGuestMode){state=null;s2Net.sync();}else{BA_SessionEngine.rng.reseed(p.seed>>>0);startMatchFromPlayers(players,'normal');}
