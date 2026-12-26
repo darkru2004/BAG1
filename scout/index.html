@@ -1419,6 +1419,60 @@ function s2PaintSelf(el,raw,active){
  const label=document.createElement('span');label.className='s2-self-name';label.textContent=p.name;el.replaceChildren(pic,label);
 }
 </script>
+<style id="bas2-tablet-ui">
+
+/* BAS2 tablet UI revision: original mobile declarations remain untouched. */
+@media (min-width: 600px) and (min-height: 560px) {
+ .g-scout{--tu:min(calc(100vw / 750),calc(100vh / 1050));width:100%;height:100%;max-width:none;max-height:none;border-radius:0;--hw:calc(85 * var(--tu));--sw:calc(94 * var(--tu));}
+ .top-utils{padding:calc(12 * var(--tu)) calc(20 * var(--tu)) 4px;font-size:calc(14 * var(--tu));}
+ .util-btn{width:calc(40 * var(--tu));height:calc(40 * var(--tu));font-size:calc(16 * var(--tu));}
+ .opponents-row{gap:calc(16 * var(--tu));padding:calc(8 * var(--tu));min-height:0;flex-shrink:0;}
+ .opp-pod{max-width:calc(168 * var(--tu));min-width:0;}
+ .opp-avatar-wrap,.opponents-row[data-opps="4"] .opp-avatar-wrap{max-width:calc(104 * var(--tu));}
+ .opp-name,.opp-stats,.opp-sub{font-size:calc(13 * var(--tu));}
+ .opp-lv{font-size:calc(10 * var(--tu));}
+ .stage-area{padding:calc(10 * var(--tu)) calc(18 * var(--tu));min-width:0;}
+ .stage-oval,.stage-props{max-width:calc(690 * var(--tu));}
+ .stage-oval.has-art-stage{min-height:calc(240 * var(--tu)) !important;padding:calc(28 * var(--tu)) calc(40 * var(--tu)) !important;}
+ .active-cards-wrap{width:100%;gap:calc(6 * var(--tu));}
+ .scard.stage-card{width:var(--sw);height:auto;aspect-ratio:62/94;min-width:0;flex:0 1 auto;}
+ .hand-rail .scard{width:var(--hw);height:calc(var(--hw) * 88 / 58);}
+ .scard-num-sprite.top,.scard.stage-card .scard-num-sprite.top{height:calc(30 * var(--tu));}
+ .scard-num-sprite.bot,.scard.stage-card .scard-num-sprite.bot{height:calc(21 * var(--tu));}
+ .scard-num-sprite.top.two-digit img{height:calc(26 * var(--tu));}
+ .scard-num-sprite.bot.two-digit img{height:calc(18 * var(--tu));}
+ .hand-zone{padding:calc(18 * var(--tu)) calc(12 * var(--tu)) calc(8 * var(--tu));}
+ .hand-rail{min-height:calc(158 * var(--tu));padding:calc(20 * var(--tu)) calc(14 * var(--tu)) calc(13 * var(--tu));}
+ .hand-rail .hand-card-btn:not(:first-child){margin-left:calc(-17 * var(--tu)) !important;}
+ .insert-slot{height:calc(114 * var(--tu));width:calc(30 * var(--tu));}
+ .action-bar{gap:calc(17 * var(--tu));padding:calc(8 * var(--tu));}
+ .action-bar .act-btn{max-width:calc(190 * var(--tu));min-height:calc(58 * var(--tu));}
+ .status-banner,.stage-props,.sub-btn,.bottom-hud{font-size:calc(14 * var(--tu));}
+ .combo-guide,.combo-guide .cg-label,.combo-guide-sub{font-size:calc(12 * var(--tu));}
+ .bottom-hud{padding:calc(9 * var(--tu)) calc(18 * var(--tu)) max(10px,env(safe-area-inset-bottom));}
+ .bottom-hud .s2-self-pic{width:calc(32 * var(--tu));height:calc(32 * var(--tu));flex-basis:calc(32 * var(--tu));}
+ .bottom-hud .s2-self-name{max-width:calc(100 * var(--tu));font-size:calc(12 * var(--tu));}
+ .modal-card{max-width:calc(510 * var(--tu));}
+}
+@media (min-width: 600px) and (min-height: 560px) and (orientation:landscape) {
+ .g-scout{--tu:min(calc(100vw / 1200),calc(100vh / 660)); --hw:calc(89 * var(--tu));--sw:calc(90 * var(--tu));display:grid;grid-template-columns:calc(235 * var(--tu)) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto auto;}
+ .top-utils{grid-column:1/-1;grid-row:1;}
+ .opponents-row{grid-column:1;grid-row:2/5;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;align-items:center;gap:calc(12 * var(--tu));padding:calc(8 * var(--tu));}
+ .opponents-row .opp-pod{width:100%;max-width:none;}
+ .opponents-row .opp-avatar-wrap,.opponents-row[data-opps="4"] .opp-avatar-wrap{max-width:calc(74 * var(--tu));}
+ .opp-name,.opp-stats,.opp-sub{font-size:calc(11 * var(--tu));}
+ .stage-area{grid-column:2;grid-row:2;justify-content:center;padding:4px calc(18 * var(--tu));}
+ .stage-oval,.stage-props{max-width:calc(880 * var(--tu));}
+ .stage-oval.has-art-stage{min-height:calc(190 * var(--tu)) !important;padding:calc(20 * var(--tu)) calc(35 * var(--tu)) !important;}
+ .action-bar{grid-column:2;grid-row:3;padding:4px;}
+ .sub-bar{grid-column:2;grid-row:4;min-height:calc(30 * var(--tu));}
+ .hand-zone{grid-column:1/-1;grid-row:5;padding-top:6px;}
+ .hand-rail{min-height:calc(157 * var(--tu));}
+ .hand-rail .hand-card-btn:not(:first-child){margin-left:calc(-9 * var(--tu)) !important;}
+ .bottom-hud{grid-column:1/-1;grid-row:6;}
+}
+
+</style>
 </head>
 <body>
 <div class="viewport-shell">

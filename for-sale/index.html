@@ -1269,6 +1269,57 @@ function s2PaintSelf(el,raw,active){
  const label=document.createElement('span');label.className='s2-self-name';label.textContent=p.name;el.replaceChildren(pic,label);
 }
 </script>
+<style id="bas2-tablet-ui">
+
+/* BAS2 tablet only: independent spacious layout, existing art/controls. */
+@media (min-width: 600px) and (min-height: 560px) {
+ .game-shell{--tu:min(calc(100vw / 750),calc(100vh / 1050));height:100%;max-height:none;max-width:100% !important;}
+ .topbar{padding:calc(7 * var(--tu)) calc(16 * var(--tu));}
+ .top-icon-btn.art-ico{width:calc(42 * var(--tu)) !important;height:calc(42 * var(--tu)) !important;}
+ .plaque-img{height:calc(48 * var(--tu));max-width:calc(240 * var(--tu));}
+ .rivals-strip{gap:calc(12 * var(--tu)) !important;padding:calc(6 * var(--tu)) calc(12 * var(--tu)) !important;}
+ .rivals-strip .rival-card{max-width:calc(172 * var(--tu)) !important;}
+ .rivals-strip .rival-stand-slot,.rivals-strip.dense .rival-stand-slot{height:calc(122 * var(--tu)) !important;}
+ .rival-name,.rivals-strip.dense .rival-name{font-size:calc(13 * var(--tu)) !important;}
+ .rival-meta,.rival-bid-pill{font-size:calc(11 * var(--tu));}
+ .table-area{padding:calc(6 * var(--tu)) calc(16 * var(--tu));justify-content:space-evenly;}
+ .status-banner{font-size:calc(15 * var(--tu));}
+ .offers-row,.offers-row.two-rows,.offers-row.two-rows.cols-2{width:100% !important;max-width:calc(660 * var(--tu)) !important;gap:calc(10 * var(--tu)) !important;}
+ .offers-row.two-rows.cols-2{max-width:calc(440 * var(--tu)) !important;}
+ .offers-row.two-rows.cols-3{max-width:calc(630 * var(--tu)) !important;}
+ .offers-row > .prop-card.v24-prop,.offers-row > .adv-card,.offers-row > .check-card{max-width:calc(158 * var(--tu)) !important;}
+ .offers-row.two-rows.cols-2 > :is(.prop-card.v24-prop,.adv-card,.check-card),.offers-row.two-rows.cols-3 > :is(.prop-card.v24-prop,.adv-card,.check-card),.offers-row:not(.two-rows) > :is(.prop-card.v24-prop,.adv-card,.check-card){max-width:calc(148 * var(--tu)) !important;aspect-ratio:0.72 !important;}
+ .num-crest,.adv-card .adv-num{width:calc(52 * var(--tu)) !important;height:calc(52 * var(--tu)) !important;}
+ .num-crest .gold-digit,.adv-card .adv-num .gold-digit{height:calc(18 * var(--tu)) !important;}
+ .adv-card .adv-name{font-size:calc(13 * var(--tu)) !important;}
+ .adv-card .adv-effect{font-size:calc(10 * var(--tu));}
+ .pot-row{gap:calc(14 * var(--tu));}
+ .player-dock.art-dock{padding:calc(9 * var(--tu)) calc(15 * var(--tu)) max(10px,env(safe-area-inset-bottom)) !important;}
+ .my-hand-label,.my-wallet-pill{font-size:calc(14 * var(--tu));}
+ .my-info-row .s2-self-pic{width:calc(34 * var(--tu));height:calc(34 * var(--tu));flex-basis:calc(34 * var(--tu));}
+ .my-info-row .s2-self-name{max-width:calc(100 * var(--tu));font-size:calc(12 * var(--tu));}
+ .dock-shelf-grid:not(.cards-only){grid-template-columns:minmax(0,1.8fr) minmax(0,1fr) !important;}
+ .dock-shelf-grid .my-hand-tray,.dock-shelf-grid.cards-only .my-hand-tray,.money-rack-tray{min-height:calc(112 * var(--tu)) !important;max-height:calc(126 * var(--tu)) !important;gap:calc(7 * var(--tu)) !important;}
+ .dock-shelf-grid .mini-prop.v24-mini,.dock-shelf-grid.cards-only .mini-prop.v24-mini{flex:0 0 auto !important;width:calc(73 * var(--tu)) !important;max-width:none !important;height:calc(102 * var(--tu)) !important;margin:0 !important;}
+ .dock-shelf-grid .mini-adv{width:calc(77 * var(--tu));height:calc(104 * var(--tu));}
+ .art-action-btn img{height:calc(58 * var(--tu)) !important;max-width:calc(240 * var(--tu)) !important;}
+ .action-area{max-width:calc(760 * var(--tu));width:100%;margin:auto;}
+ .step-btn{font-size:calc(14 * var(--tu));padding:calc(6 * var(--tu)) calc(13 * var(--tu));}
+ .modal-card{max-width:calc(520 * var(--tu));}
+}
+@media (min-width: 600px) and (min-height: 560px) and (orientation:landscape) {
+ .game-shell{--tu:min(calc(100vw / 1200),calc(100vh / 660));}
+ .rivals-strip .rival-stand-slot,.rivals-strip.dense .rival-stand-slot{height:calc(86 * var(--tu)) !important;}
+ .rivals-strip .rival-card{max-width:calc(200 * var(--tu)) !important;}
+ .offers-row,.offers-row.two-rows,.offers-row.two-rows.cols-2,.offers-row.two-rows.cols-3{flex-wrap:nowrap !important;width:100% !important;max-width:calc(1080 * var(--tu)) !important;gap:calc(12 * var(--tu)) !important;}
+ .offers-row.two-rows.cols-2 > :is(.prop-card.v24-prop,.adv-card,.check-card),.offers-row.two-rows.cols-3 > :is(.prop-card.v24-prop,.adv-card,.check-card),.offers-row:not(.two-rows) > :is(.prop-card.v24-prop,.adv-card,.check-card){flex:0 1 calc(138 * var(--tu)) !important;width:calc(138 * var(--tu)) !important;min-width:0 !important;max-width:calc(148 * var(--tu)) !important;}
+ .dock-shelf-grid .my-hand-tray,.dock-shelf-grid.cards-only .my-hand-tray,.money-rack-tray{min-height:calc(92 * var(--tu)) !important;max-height:calc(102 * var(--tu)) !important;}
+ .dock-shelf-grid .mini-prop.v24-mini,.dock-shelf-grid.cards-only .mini-prop.v24-mini{width:calc(61 * var(--tu)) !important;height:calc(86 * var(--tu)) !important;}
+ .dock-shelf-grid .mini-adv{width:calc(66 * var(--tu));height:calc(90 * var(--tu));}
+ .art-action-btn img{height:calc(49 * var(--tu)) !important;}
+}
+
+</style>
 </head>
 <body>
   <div class="game-shell">
