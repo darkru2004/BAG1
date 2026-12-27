@@ -8288,7 +8288,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
 
   function resolveAiPortrait(expr) {
     const ex = aiProfileData.expressions || {};
-    return ex[expr] || ex.neutral || aiProfileData.portrait || (DEFAULT_CHARS[activeAiIdx]?.portrait) || null;
+    return ex[expr] || ex.neutral || aiProfileData.portrait || (!netMode && DEFAULT_CHARS[activeAiIdx]?.portrait) || null;
   }
 
   function renderProfileSlot(elId, opts) {
@@ -8426,98 +8426,116 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
   updateBgmChip();
 
   // === V2.5 BAS2 PROTOCOL + PHASE 1.5 ONLINE MULTIPLAYER GUARDRAILS ===
-  let humanSeats = [0];
+  let humanSeats = [0], netMode = false, mySeat = 0, remoteView = null, matchStart = 0;
   let seatOnlineMap = { 0: true, 1: true };
-  let isHostOnline = true;
-  let resultEmittedForMatch = null;
-  let lastNetError = null;
+  let isHostOnline = true, resultEmittedForMatch = null, lastNetError = null;
+  let parentOrigin = null, rematchAllowed = false, resultAck = false, roster = [];
   const PORTRAIT_ONLINE_MAX_LEN = 12000;
-
+  const GAME_VERSION = '1.0.1';
   function sanitizeOnlinePortrait(uri) {
-    if (typeof uri !== 'string') return null;
-    return uri.length <= PORTRAIT_ONLINE_MAX_LEN ? uri : null;
-  }
-  function resolveHumanSeats(players) {
-    if (!Array.isArray(players)) return [0];
-    const hs = players
-      .filter(p => p && typeof p.seat === 'number' && p.seat >= 0 && p.seat < GAME_MAX_PLAYERS && !p.isAi && p.kind !== 'ai' && !p.character)
-      .map(p => p.seat);
-    return hs.length ? [...new Set(hs)] : [0];
+    return typeof uri === 'string' && (!netMode || uri.length <= PORTRAIT_ONLINE_MAX_LEN) ? uri : null;
   }
   function sendParentMsg(type, payload) {
-    try {
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ type, protocolVersion: 1, networkVersion: 1, payload }, '*');
-      }
-    } catch (e) {}
+    if (window.parent !== window) window.parent.postMessage({ type, protocolVersion: 1, networkVersion: 1, payload }, parentOrigin || '*');
   }
-  // Phase 1.5: individual NET_SEND strictly to humanSeats only (NO to:'all', NO AI seat sends)
-  function sendNetToHumans(body, excludeSeat = null) {
-    for (const s of humanSeats) {
-      if (excludeSeat !== null && s === excludeSeat) continue;
-      sendParentMsg('NET_SEND', { matchId: currentMatchId, to: s, body });
+  function sendNet(to, data) {
+    if (!netMode || !humanSeats.includes(to) || to === mySeat) return;
+    sendParentMsg('NET_SEND', { matchId: currentMatchId, to, data });
+  }
+  function sendNetToHumans(data, excludeSeat = null) {
+    for (const seat of humanSeats) if (seat !== excludeSeat) sendNet(seat,data);
+  }
+  function publishView() {
+    if(netMode && mySeat===0 && state) sendNet(1,{kind:'snapshot',view:seven.view(state,1)});
+  }
+  function rawView() { return netMode && mySeat===1 ? remoteView : (state ? seven.view(state,mySeat) : null); }
+  function uiView() {
+    const v=rawView(); if(!v || mySeat===0) return v;
+    const g=v.game;
+    return {...v, actor:v.actor===null?null:1-v.actor,
+      result:v.result?{...v.result,winner:v.result.winner===null?null:1-v.result.winner}:null,
+      game:{...g,players:[g.players[1],g.players[0]],scores:[g.scores[1],g.scores[0]],military:-g.military,loot:[g.loot[1],g.loot[0]]}};
+  }
+  function submitLocal(action) {
+    if(netMode && mySeat===1) {
+      const v=rawView(); if(!v || v.actor!==1 || !v.legalActions.some(a=>JSON.stringify(a)===JSON.stringify(action)))return false;
+      sendNet(0,{kind:'action',revision:v.revision,action});
+      return true;
     }
+    return applyAction(0,action);
   }
   function emitResultOnce() {
-    if (!state || !state.result) return;
-    const key = currentMatchId || String(rngSeed);
-    if (resultEmittedForMatch === key) return;
-    resultEmittedForMatch = key;
-    const sc0 = sevenScore(state.game, 0);
-    const sc1 = sevenScore(state.game, 1);
-    sendParentMsg('RESULT', {
-      gameId: '7-wonders-duel',
-      matchId: currentMatchId,
-      winner: state.result.winner,
-      reason: state.result.reason,
-      scores: [sc0?.total ?? 0, sc1?.total ?? 0],
+    const v=rawView(); if (!v?.result || !currentMatchId || resultEmittedForMatch===currentMatchId) return;
+    resultEmittedForMatch=currentMatchId;
+    const winner=v.result.winner;
+    sendParentMsg('RESULT',{
+      gameId:'7-wonders-duel', gameVersion:GAME_VERSION, matchId:currentMatchId,
+      status:'completed',durationMs:Math.max(0,Date.now()-matchStart),
+      ranking:[0,1].map(seat=>({seat,rank:winner===null||winner===seat?1:2,score:v.game.scores[seat].total}))
     });
   }
-
-  window.addEventListener('message', (ev) => {
-    const msg = ev.data;
-    if (!msg || typeof msg !== 'object' || msg.protocolVersion !== 1) return;
-    const p = msg.payload;
-    if (msg.type === 'START' && p) {
-      if (p.matchId && p.matchId === currentMatchId) return;
-      if (Array.isArray(p.players) && p.players.length > GAME_MAX_PLAYERS) {
-        sendParentMsg('NET_ERROR', { code: 'INVALID_PLAYER_COUNT', max: GAME_MAX_PLAYERS, got: p.players.length });
-        return;
-      }
-      currentMatchId = p.matchId || null;
-      resultEmittedForMatch = null;
-      isAutoMode = (p.mode === 'auto') || (location.search || '').includes('mode=auto');
-      humanSeats = resolveHumanSeats(p.players);
-      if (Array.isArray(p.players)) {
-        const hp = p.players.find(x => x.seat === 0);
-        const ap = p.players.find(x => x.seat === 1);
-        if (hp?.profile) humanProfileData = { name: hp.profile.name || '나', portrait: sanitizeOnlinePortrait(hp.profile.portrait) };
-        if (ap?.character) aiProfileData = { ...ap.character, expressions: ap.character.expressions || {} };
-      }
-      syncBgmState();
-      startNewGame();
-    } else if (msg.type === 'NET_STATUS' && p) {
-      // Phase 1.5: trust boolean online flags rather than status string alone
-      if (typeof p.online === 'boolean') isHostOnline = p.online;
-      if (Array.isArray(p.seats)) {
-        for (const s of p.seats) {
-          if (s && typeof s.seat === 'number' && typeof s.online === 'boolean') {
-            seatOnlineMap[s.seat] = s.online;
-          }
-        }
-      }
-    } else if (msg.type === 'NET_RECEIVE' && p && p.body) {
-      if (p.body.kind === 'ACTION' && typeof p.from === 'number' && p.body.action) {
-        applyAction(p.from, p.body.action);
-      }
-    } else if (msg.type === 'NET_ERROR' && p) {
-      lastNetError = p;
-      toast('연결 오류: ' + (p.message || p.code || 'unknown'));
-    } else if (msg.type === 'ACK') {
-      // Parent acknowledged RESULT/event
+  function runAutoMatch() {
+    // Reuse the supplied engine and evaluator for every seat. No animation or timers.
+    for(let turn=0;turn<500&&!state.result;turn++){
+      const seat=seven.actor(state), legal=seven.legalActions(state,seat);
+      if(!legal.length)throw Error('No legal action in automatic match');
+      const pick=pickAI(seat,legal);
+      const r=seven.dispatch(state,{seat,revision:state.revision,action:pick});
+      if(!r.ok)throw Error(r.error); state=r.state;
     }
+    if(!state.result)throw Error('Automatic match exceeded action limit');
+    emitResultOnce();
+  }
+  window.addEventListener('message', (ev)=>{
+    if(ev.source!==window.parent||window.parent===window)return;
+    const msg=ev.data,p=msg?.payload;
+    if(msg?.protocolVersion!==1||!p)return;
+    if(parentOrigin && ev.origin!==parentOrigin)return;
+    if(msg.type==='START'){
+      if(!p.matchId||p.gameId!=='7-wonders-duel'||p.gameVersion!==GAME_VERSION||p.matchId===currentMatchId)return;
+      parentOrigin=ev.origin;
+      if(!Array.isArray(p.players)||p.players.length!==2){
+        sendParentMsg('NET_ERROR',{matchId:p.matchId,code:'INVALID_PLAYER_COUNT',max:GAME_MAX_PLAYERS,got:p.players?.length});return;
+      }
+      clearTimeout(aiTimer);currentMatchId=p.matchId;matchStart=Date.now();resultEmittedForMatch=null;resultAck=false;
+      roster=p.players;rematchAllowed=!!p.rematchAllowed;
+      isAutoMode=p.mode==='auto';netMode=p.mode==='multiplayer';mySeat=netMode?p.network?.seat:0;
+      if(mySeat!==0&&mySeat!==1){sendParentMsg('NET_ERROR',{matchId:p.matchId,message:'Invalid local seat'});return;}
+      humanSeats=p.players.filter(x=>x.type==='human').map(x=>x.seat);
+      const hp=roster.find(x=>x.seat===mySeat),ap=roster.find(x=>x.seat===1-mySeat);
+      if(hp?.profile)humanProfileData={name:hp.profile.name||'나',portrait:sanitizeOnlinePortrait(hp.profile.portrait)};
+      if(ap?.character)aiProfileData={...ap.character,expressions:ap.character.expressions||{}};
+      else if(ap?.profile)aiProfileData={name:ap.profile.name||'상대',portrait:sanitizeOnlinePortrait(ap.profile.portrait),expressions:{}};
+      remoteView=null;selectedSlot=null;closeModal();syncBgmState();
+      if(netMode&&mySeat===1){
+        state=null;document.getElementById('age-tag').textContent='동기화 대기';
+        sendNet(0,{kind:'sync'});return;
+      }
+      try{startNewGame(p.seed);}catch(e){sendParentMsg('ERROR',{matchId:currentMatchId,message:String(e.message||e)});}
+    }else if(p.matchId!==currentMatchId){return;}
+    else if(msg.type==='NET_STATUS'&&netMode){
+      if(typeof p.online==='boolean')isHostOnline=p.online;
+      if(Array.isArray(p.seats))for(const x of p.seats)if(typeof x.online==='boolean')seatOnlineMap[x.seat]=x.online;
+      if(p.online===true){if(mySeat===1)sendNet(0,{kind:'sync'});else publishView();}
+    }else if(msg.type==='NET_RECEIVE'&&netMode&&humanSeats.includes(p.from)&&p.from!==mySeat){
+      const d=p.data;if(!d)return;
+      if(mySeat===0&&p.from===1){
+        if(d.kind==='sync'){publishView();return;}
+        if(d.kind==='action'){
+          if(d.revision!==state?.revision||seven.actor(state)!==1){publishView();return;}
+          if(!applyAction(1,d.action))publishView();
+        }
+      }else if(mySeat===1&&p.from===0&&d.kind==='snapshot'){
+        const v=d.view;
+        if(!v||!Number.isInteger(v.revision)||!v.game||!Array.isArray(v.legalActions)|| (remoteView&&v.revision<remoteView.revision))return;
+        const newResult=!!v.result&&!remoteView?.result;remoteView=v;state=v;
+        selectedSlot=null;closeModal();render();
+        if(newResult){stopBgmOnGameEnd();emitResultOnce();showEndModal();}
+      }
+    }else if(msg.type==='NET_ERROR'){lastNetError=p;toast('연결 오류: '+(p.message||p.code||'unknown'));}
+    else if(msg.type==='ACK'){resultAck=true;}
   });
-  sendParentMsg('READY', { gameId: '7-wonders-duel', gameVersion: '1.0.0', networkVersion: 1, maxPlayers: GAME_MAX_PLAYERS });
+  sendParentMsg('READY',{gameId:'7-wonders-duel',gameVersion:GAME_VERSION,networkVersion:1,maxPlayers:GAME_MAX_PLAYERS});
 
   // BAS2 V2.5 minimal network adapter hook
   if ((location.hash || '').includes('ba_network=1')) {
@@ -9252,16 +9270,18 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     t._tm = setTimeout(() => t.classList.add('hidden'), 1800);
   }
 
-  function startNewGame() {
+  function startNewGame(seed) {
     clearTimeout(aiTimer);
-    rngSeed = (rngSeed + 7919) >>> 0;
+    rngSeed = Number.isInteger(seed) ? seed >>> 0 : (rngSeed + 7919) >>> 0;
     aiRng = makeRng(rngSeed + 99);
     state = createSeven(rngSeed);
+    if(isAutoMode){runAutoMatch();return;}
     aiExpr = 'neutral';
     selectedSlot = null;
     closeModal();
     resumeBgmForNewGame();
     render();
+    publishView();
     maybeScheduleAI();
   }
 
@@ -9282,6 +9302,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     const prevMil = state.game.military || 0;
     const prevCoins = state.game.players?.[seat]?.coins ?? 0;
     state = res.state;
+    publishView();
     const nextMil = state.game.military || 0;
     const nextCoins = state.game.players?.[seat]?.coins ?? 0;
     const coinDelta = nextCoins - prevCoins;
@@ -9346,24 +9367,20 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     return true;
   }
 
-  function maybeScheduleAI() {
-    if (!state || state.result) return;
-    const actor = seven.actor(state);
-    if (actor === 1) {
-      clearTimeout(aiTimer);
-      setAiExpression('thinking');
-      aiTimer = setTimeout(() => {
-        if (!state || state.result || seven.actor(state) !== 1) return;
-        const legal = seven.legalActions(state, 1);
-        if (!legal.length) return;
-        let pick = null;
-        try { pick = chooseAction(seven.view(state, 1), { level: aiDiff === 'easy' ? 'easy' : 'normal', random: () => aiRng.next() }); } catch (e) { console.warn('AI fallback:', e); }
-        if (!pick || !legal.some(a => JSON.stringify(a) === JSON.stringify(pick))) {
-          pick = legal[Math.floor(aiRng.next() * legal.length)];
-        }
-        applyAction(1, pick);
-      }, 460);
-    }
+  function pickAI(seat,legal) {
+    let pick=null;
+    const skill=roster.find(p=>p.seat===seat)?.character?.skill;
+    const level=Number.isFinite(skill)?(skill<=3?'easy':'normal'):(aiDiff==='easy'?'easy':'normal');
+    try{pick=chooseAction(seven.view(state,seat),{level,random:()=>aiRng.next()});}catch(e){console.warn('AI fallback:',e);}
+    return pick&&legal.some(a=>JSON.stringify(a)===JSON.stringify(pick))?pick:legal[Math.floor(aiRng.next()*legal.length)];
+  }
+  function maybeScheduleAI(){
+    if(netMode||!state||state.result||seven.actor(state)!==1)return;
+    clearTimeout(aiTimer);setAiExpression('thinking');
+    aiTimer=setTimeout(()=>{
+      if(!state||state.result||seven.actor(state)!==1)return;
+      const legal=seven.legalActions(state,1);if(legal.length)applyAction(1,pickAI(1,legal));
+    },460);
   }
 
   function renderStats(container, p, scoreHint) {
@@ -9407,14 +9424,13 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
   }
 
   function render() {
-    if (!state) return;
+    if (!uiView()) return;
     const layoutMode = applyLayout();
-    const g = state.game;
-    const sc0 = sevenScore(g, 0);
-    const sc1 = sevenScore(g, 1);
-    const curActor = state.result ? -1 : seven.actor(state);
+    const v=uiView(), g=v.game;
+    const sc0=g.scores[0], sc1=g.scores[1];
+    const curActor=v.actor;
     renderProfileSlot('ai-profile', {
-      isAi: true,
+      isAi: !netMode,
       name: aiProfileData.name,
       skill: aiProfileData.skill,
       portrait: resolveAiPortrait(aiExpr),
@@ -9456,8 +9472,8 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
       pr.appendChild(im);
     }
 
-    const actor = seven.actor(state);
-    const legal = actor === 0 ? seven.legalActions(state, 0) : [];
+    const actor=v.actor;
+    const legal=actor===0?v.legalActions:[];
     const ageTag = document.getElementById('age-tag');
     const center = document.getElementById('center-zone');
     const prevToast = document.getElementById('toast');
@@ -9467,17 +9483,17 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     // Check pending choices / wonder draft / age pyramid
     const phase = g.phase || state.flow?.phase;
     if (phase === 'wonder_draft' || phase === 'draft_wonders' || (legal.length && legal[0].kind === 'select_wonder')) {
-      ageTag.textContent = actor === 0 ? '불가사의 선택' : 'AI 선택 중';
+      ageTag.textContent = actor === 0 ? '불가사의 선택' : (netMode?'상대 선택 중':'AI 선택 중');
       const panel = document.createElement('div'); panel.className = 'draft-panel';
       const dt = document.createElement('div'); dt.className = 'draft-title';
-      dt.textContent = actor === 0 ? '불가사의 1장을 선택해' : 'AI가 불가사의를 고르는 중...';
+      dt.textContent = actor === 0 ? '불가사의 1장을 선택해' : (netMode?'상대가 선택 중...':'AI가 불가사의를 고르는 중...');
       panel.appendChild(dt);
       const grid = document.createElement('div'); grid.className = 'draft-grid';
       const pool = (g.wonderMarket && g.wonderMarket.length) ? g.wonderMarket : legal.map(a => a.id);
       for (const wid of pool) {
         const w = wonderById[wid]; if (!w) continue;
         const wc = renderWonderCard(w);
-        wc.onclick = () => { if (actor === 0) applyAction(0, { kind: 'select_wonder', id: wid }); };
+        wc.onclick = () => { if (actor === 0) submitLocal({ kind: 'select_wonder', id: wid }); };
         grid.appendChild(wc);
       }
       panel.appendChild(grid);
@@ -9497,11 +9513,11 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
 
     // Normal Age I/II/III Pyramid!
     const stage = g.stage || 1;
-    ageTag.textContent = actor === 0 ? `시대 ${['','I','II','III'][stage]} · 내 차례` : `시대 ${['','I','II','III'][stage]} · AI`;
-    const viewG = seven.view(state, 0).game;
+    ageTag.textContent = actor === 0 ? `시대 ${['','I','II','III'][stage]} · 내 차례` : `시대 ${['','I','II','III'][stage]} · ${netMode?'상대':'AI'}`;
+    const viewG = uiView().game;
     const slots = Array.isArray(viewG.draft) ? viewG.draft : [];
     const isMobileP = layoutMode === 'mobile-p';
-    const aiCity = isMobileP ? renderCityCompactBar('AI도시', g.players[1], 'ai') : renderCityTableau('AI도시', g.players[1], layoutMode);
+    const aiCity = isMobileP ? renderCityCompactBar((netMode?'상대 도시':'AI도시'), g.players[1], 'ai') : renderCityTableau((netMode?'상대 도시':'AI도시'), g.players[1], layoutMode);
     const myCity = isMobileP ? renderCityCompactBar('내도시', g.players[0], 'me') : renderCityTableau('내도시', g.players[0], layoutMode);
     const aiSideSlot = document.getElementById('ai-city-slot-side');
     const sideMeEl = document.getElementById('side-me');
@@ -9609,7 +9625,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     bWonder.disabled = actWonders.length === 0;
     bCancel.disabled = false;
 
-    const viewG = seven.view(state, 0).game;
+    const viewG = uiView().game;
     const sl = (Array.isArray(viewG.draft) ? viewG.draft : []).find(s => s.slotId === selectedSlot);
     const card = sl?.definitionId ? cardById[sl.definitionId] : null;
     if (card) {
@@ -9624,10 +9640,10 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
       const _ib = document.getElementById('btn-inspect'); if (_ib) { setCzButtonImg(_ib, 'detail', 'sm', '상세'); _ib.onclick = () => showCardInspector(card); }
     }
 
-    bSell.onclick = () => actSell && applyAction(0, actSell);
-    bBuild.onclick = () => actBuild && applyAction(0, actBuild);
+    bSell.onclick = () => actSell && submitLocal(actSell);
+    bBuild.onclick = () => actBuild && submitLocal(actBuild);
     bWonder.onclick = () => {
-      if (actWonders.length === 1) applyAction(0, actWonders[0]);
+      if (actWonders.length === 1) submitLocal(actWonders[0]);
       else if (actWonders.length > 1) showWonderPickModal(actWonders);
     };
     bCancel.onclick = () => { selectedSlot = null; render(); };
@@ -9690,7 +9706,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
       let liveCost = '';
       if (state) {
         try {
-          const vg = seven.view(state, 0).game;
+          const vg = uiView().game;
           const q = sevenCost(vg, 0, card.id);
           liveCost = q?.free ? ' (연쇄 무료)' : (q?.affordable ? ` (현재 ${q.coins}코인)` : ` (부족 · ${q.coins}코인 필요)`);
         } catch (e) {}
@@ -9724,7 +9740,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
         info.innerHTML = '<b style="color:#4db87a;">완공 완료</b>';
       } else if (state) {
         try {
-          const vg = seven.view(state, 0).game;
+          const vg = uiView().game;
           const totalBuilt = (vg.players[0].built?.length || 0) + (vg.players[1].built?.length || 0);
           const q = sevenCost(vg, 0, w.id, true);
           const myCoins = vg.players[0].coins ?? 0;
@@ -9752,9 +9768,9 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
         const wid = a.wonderId || a.id;
         const btn = document.createElement('button'); btn.className = 'choice-btn';
         let wcTxt = '';
-        try { const q = sevenCost(seven.view(state, 0).game, 0, wid, true); wcTxt = ` · ${q.coins}코인`; } catch (e) {}
+        try { const q = sevenCost(uiView().game, 0, wid, true); wcTxt = ` · ${q.coins}코인`; } catch (e) {}
         btn.textContent = (KO_WONDER[wid] || wid) + wcTxt;
-        btn.onclick = () => { closeModal(); applyAction(0, a); };
+        btn.onclick = () => { closeModal(); submitLocal(a); };
         list.appendChild(btn);
       }
       b.appendChild(list);
@@ -9769,24 +9785,24 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     choose: '효과 대상 선택',
   };
   function showChoiceModal(acts) {
-    const firstKind = acts[0]?.kind || 'choose';
+    const firstKind = uiView()?.pending?.kind || acts[0]?.kind || 'choose';
     const titleKo = KO_CHOICE_KIND[firstKind] || '효과 대상 선택';
     openModal(b => {
       b.innerHTML = `<h3>${titleKo}</h3>`;
       const list = document.createElement('div'); list.className = 'choice-list';
       for (const a of acts) {
         const btn = document.createElement('button'); btn.className = 'choice-btn';
-        const key = a.id ?? a.value ?? a.choice ?? a.cardId ?? a.progressId ?? a.target;
+        const key = a.option ?? a.id ?? a.value ?? a.choice ?? a.cardId ?? a.progressId ?? a.target;
         let nm = '';
         if (firstKind === 'next_first' || a.kind === 'next_first') {
-          nm = String(key) === '0' || a.seat === 0 ? '나 (선공)' : 'AI (선공)';
+          nm = String(key) === String(mySeat) || a.seat === mySeat ? '나 (선공)' : 'AI (선공)';
         } else if (key === 'skip') {
           nm = '건너뛰기';
         } else {
           nm = KO_PROGRESS[key] || KO_CARD[key] || KO_WONDER[key] || (key != null ? String(key) : JSON.stringify(a));
         }
         btn.textContent = nm;
-        btn.onclick = () => { closeModal(); applyAction(0, a); };
+        btn.onclick = () => { closeModal(); submitLocal(a); };
         list.appendChild(btn);
       }
       b.appendChild(list);
@@ -9828,9 +9844,8 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
   }
 
   function showEndModal() {
-    const r = state.result;
-    const sc0 = sevenScore(state.game, 0) || {};
-    const sc1 = sevenScore(state.game, 1) || {};
+    const v=uiView(),r=v.result;
+    const sc0=v.game.scores[0]||{},sc1=v.game.scores[1]||{};
     const reasonKo = { military:'군사 제패 승리', science:'과학 제패 승리', civilian:'문명 점수 정산' }[r.reason] || r.reason;
     const outcomeTxt = r.winner === 0 ? 'VICTORY · 승리' : (r.winner === 1 ? 'DEFEAT · 패배' : 'DRAW · 무승부');
     const accent = r.winner === 0 ? '#e6b44c' : (r.winner === 1 ? '#d94a44' : '#c7b89c');
@@ -9880,7 +9895,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
       const row = document.createElement('div');
       row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;';
       const again = document.createElement('button'); again.className = 'choice-btn'; again.style.textAlign = 'center';
-      again.textContent = '다시 결투하기'; again.onclick = startNewGame;
+      again.textContent = '다시 결투하기'; again.hidden = !!currentMatchId && (!rematchAllowed || netMode); again.onclick = () => { if(!currentMatchId)startNewGame();else if(resultAck)sendParentMsg('REMATCH',{matchId:currentMatchId,gameId:'7-wonders-duel'}); };
       const cls = document.createElement('button'); cls.className = 'choice-btn'; cls.style.textAlign = 'center';
       cls.textContent = '보드 확인'; cls.onclick = closeModal;
       row.append(again, cls);
@@ -9939,7 +9954,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
       bsfx.onclick = () => { sfxMuted = !sfxMuted; closeModal(); toast(sfxMuted ? '효과음 음소거' : '효과음 켜짐'); if (!sfxMuted) playSfx('select'); };
       b.appendChild(bsfx);
       const ng = document.createElement('button'); ng.className = 'choice-btn'; ng.style.textAlign = 'center';
-      ng.textContent = '새 게임 시작'; ng.onclick = startNewGame;
+      ng.textContent = '새 게임 시작'; ng.hidden=!!currentMatchId; ng.onclick = () => startNewGame();
       b.appendChild(ng);
     });
   };
@@ -9951,7 +9966,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     toast('뷰포트: ' + PRESET_LABELS[layoutPreset]);
   };
   window.addEventListener('resize', () => render());
-  startNewGame();
+  if(window.parent===window)startNewGame();
 })();
 </script>
 </body>
