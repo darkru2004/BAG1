@@ -875,7 +875,10 @@
     <div class="modal-card gold-card">
       <div class="modal-head"><h3 class="modal-title">최종 연금술 순위</h3></div>
       <div class="rank-list" id="rankList"></div>
-      <button class="lux-btn" id="btnReplay">다시 하기</button>
+      <div style="display:flex;gap:8px;width:100%;">
+        <button class="lux-btn" id="btnReplay" style="flex:1;">다시 하기</button>
+        <button class="lux-btn stop" id="btnExitResult" style="flex:1;display:none;">나가기</button>
+      </div>
     </div>
   </div>
 
@@ -3566,6 +3569,15 @@ function placeChipInPot(state, player, chip, rng) {
     }
   } else if (pos >= MAX_POT_POS) {
     player.stopped = true;
+    player.expression = 'happy';
+  } else if (wSum >= Math.max(5, th - 2)) {
+    player.expression = 'thinking';
+  } else if (chip.color !== 'white' && chip.value >= 2) {
+    player.expression = 'happy';
+  } else if (chip.color === 'white') {
+    player.expression = wSum >= 4 ? 'thinking' : 'neutral';
+  } else {
+    player.expression = 'neutral';
   }
 }
 function resolveBluePick(state, seat, pickIndex, rng) {
@@ -4278,6 +4290,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
     let isMultiplayer = false, isHost = true, mySeat = 0, humanSeats = [0], online = true, lastStatusSig = '';
     let lastRevision = -1, seenActionIds = new Set(), renderedPotKeys = new Set();
     let matchState = null, rng = createRng(20261227), aiTimer = null, resultPosted = false;
+    let matchStartMs = performance.now(), matchSaved = false, rematchAllowed = false, exitAllowed = false;
 
     const $ = (id) => document.getElementById(id);
     function toast(msg) {
@@ -4508,7 +4521,27 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
       }
       if (!resultPosted) {
         resultPosted = true;
-        postToHost('RESULT', { matchId: matchState.matchId, gameId: GAME_ID, gameVersion: GAME_VERSION, uiRevision: UI_REVISION, status: 'completed', ranking: matchState.ranking, rounds: matchState.round });
+        postToHost('RESULT', {
+          matchId: matchState.matchId,
+          gameId: GAME_ID,
+          gameVersion: GAME_VERSION,
+          uiRevision: UI_REVISION,
+          status: 'completed',
+          ranking: matchState.ranking,
+          rounds: matchState.round,
+          durationMs: Math.max(1, Math.round(performance.now() - matchStartMs))
+        });
+      }
+      const btnReplay = $('btnReplay'), btnExit = $('btnExitResult');
+      if (isEmbedded && hostStarted) {
+        btnReplay.style.display = rematchAllowed ? '' : 'none';
+        btnExit.style.display = exitAllowed ? '' : 'none';
+        btnReplay.disabled = rematchAllowed && !matchSaved;
+        btnExit.disabled = exitAllowed && !matchSaved;
+      } else {
+        btnReplay.style.display = '';
+        btnExit.style.display = 'none';
+        btnReplay.disabled = false;
       }
       const list = $('rankList'); list.innerHTML = '';
       for (const r of (matchState.ranking || [])) {
@@ -4550,12 +4583,14 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
     // and character.lines (start/good/bad/block/overtaken/assist/win/lose/draw) — NO fabricated lines!
     let _bubbleTimer = null;
     let _prevLeaderSeat = -1;
-    const _MOOD_TO_EXPR = { calm: 'neutral', happy: 'happy', tense: 'thinking', boom: 'surprised', win: 'happy', lose: 'defeated' };
+    const _MOOD_TO_EXPR = { calm: 'neutral', neutral: 'neutral', happy: 'happy', tense: 'thinking', thinking: 'thinking', boom: 'surprised', surprised: 'surprised', win: 'happy', lose: 'defeated', defeated: 'defeated' };
     const _MOOD_KO = { neutral: '평온', happy: '신남', thinking: '긴장', surprised: '폭발', defeated: '패배' };
     function resolveExprKey(p, isLeader) {
       if (matchState?.phase === 'finished') return isLeader ? 'happy' : 'defeated';
-      if (p.exploded) return 'defeated';
-      return _MOOD_TO_EXPR[p.expression] || (isLeader ? 'happy' : 'neutral');
+      const mapped = _MOOD_TO_EXPR[p.expression];
+      if (mapped && mapped !== 'neutral') return mapped;
+      if (p.exploded) return 'surprised';
+      return isLeader ? 'happy' : 'neutral';
     }
     function resolvePortraitUrl(p, exprKey) {
       const ex = p.character?.expressions;
@@ -4603,11 +4638,14 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         const exprKey = resolveExprKey(p, isLeader);
         const cssMood = exprKey === 'neutral' ? 'calm' : exprKey === 'thinking' ? 'tense' : (exprKey === 'surprised' || exprKey === 'defeated') ? 'boom' : (isLeader ? 'win' : 'happy');
         b.className = `opp-badge mood-${cssMood}` + (p.seat === mySeat ? ' me' : '') + (p.exploded ? ' exploded' : '');
+        b.title = `${p.name} · ${_MOOD_KO[exprKey] || ''}`;
+        b.setAttribute('aria-label', `${p.name} ${_MOOD_KO[exprKey] || ''}`);
+        b.dataset.expression = exprKey;
         const imgUrl = resolvePortraitUrl(p, exprKey);
         const avaHtml = imgUrl
           ? `<img class="opp-ava" src="${imgUrl}" alt="${p.name}" />`
           : `<span class="opp-ava-fallback">${(p.name||'?').slice(0,1)}</span>`;
-        b.innerHTML = `${avaHtml}<span class="mood-tag">${_MOOD_KO[exprKey] || '평온'}</span><span class="nm" style="color:${SEAT_COLORS[p.seat % SEAT_COLORS.length]}">${p.name}</span><span class="sc">${p.vp}V</span>`;
+        b.innerHTML = `${avaHtml}<span class="nm" style="color:${SEAT_COLORS[p.seat % SEAT_COLORS.length]}">${p.name}</span><span class="sc">${p.vp}V</span>`;
         oa.appendChild(b);
       }
 
@@ -4834,6 +4872,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
       const bookSet = Number($('optBookSet').value) || 1;
       const testTubes = !!$('optTestTubes').checked;
       isMultiplayer = false; isHost = true; mySeat = 0; humanSeats = [0]; resultPosted = false;
+      matchStartMs = performance.now(); matchSaved = false;
       const seed = (Date.now() & 0xFFFFFF) >>> 0;
       rng = createRng((seed ^ 0x5A5A5A5A) >>> 0);
       matchState = createMatchState({
@@ -4849,7 +4888,18 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
       render(); scheduleAiStep();
     }
     $('btnNewMatch').onclick = startPreviewMatch;
-    $('btnReplay').onclick = () => { $('modalResult').classList.remove('open'); startPreviewMatch(); };
+    $('btnReplay').onclick = () => {
+      if (isEmbedded && hostStarted) {
+        if (rematchAllowed && matchSaved) postToHost('REMATCH', { matchId: currentMatchId, gameId: GAME_ID });
+        return;
+      }
+      $('modalResult').classList.remove('open'); startPreviewMatch();
+    };
+    $('btnExitResult').onclick = () => {
+      if (isEmbedded && hostStarted && exitAllowed && matchSaved) {
+        postToHost('EXIT', { matchId: currentMatchId, gameId: GAME_ID });
+      }
+    };
 
     window.addEventListener('message', (event) => {
       if (!event.data || typeof event.data !== 'object') return;
@@ -4875,6 +4925,8 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         isHost = mySeat === (p.network?.hostSeat ?? 0);
         humanSeats = players.filter(pl => pl.type !== 'ai').map(pl => pl.seat);
         online = true; lastStatusSig = ''; lastRevision = -1; seenActionIds.clear(); resultPosted = false;
+        matchStartMs = performance.now(); matchSaved = false;
+        rematchAllowed = Boolean(p.rematchAllowed); exitAllowed = Boolean(p.exitAllowed);
         $('previewBadge').style.display = 'none';
         if (!isMultiplayer || isHost) {
           const seed = p.seed || (Date.now() & 0xFFFFFF);
@@ -4886,7 +4938,11 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         }
       } else if (msg.type === 'ACK') {
         // Host confirmed RESULT saved in IndexedDB
-        if (p.matchId === currentMatchId) resultPosted = true;
+        if (p.matchId === currentMatchId) {
+          resultPosted = true; matchSaved = true;
+          $('btnReplay').disabled = false;
+          $('btnExitResult').disabled = false;
+        }
       } else if (msg.type === 'NET_STATUS') {
         const nextOnline = Boolean(p.online);
         const seatsSig = Array.isArray(p.seats) ? p.seats.map(s => [s.seat, Boolean(s.online), s.compatible, s.connection]) : null;
