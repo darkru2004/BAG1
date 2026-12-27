@@ -1,0 +1,31 @@
+{
+  "id": "7-wonders-duel",
+  "nameKo": "세븐 원더스 듀얼",
+  "nameEn": "7 Wonders Duel",
+  "title": "7 Wonders Duel",
+  "titleKo": "세븐 원더스 듀얼",
+  "version": "1.0.0",
+  "uiRevision": 1,
+  "entry": "index.html",
+  "supportedPlayers": [
+    2
+  ],
+  "leaguePlayers": [
+    2
+  ],
+  "players": {
+    "min": 2,
+    "max": 2
+  },
+  "modes": [
+    "competitive",
+    "auto",
+    "multiplayer"
+  ],
+  "protocolVersion": 1,
+  "networkVersion": 1,
+  "onlineBots": false,
+  "cover": "assets/cover.png",
+  "spine": "assets/spine.png",
+  "bgm": "assets/bgm.mp3"
+}
