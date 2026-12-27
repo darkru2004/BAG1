@@ -1438,6 +1438,83 @@ document.addEventListener("visibilitychange", () => {
   else if (bgmOn && bgmStarted) syncBgm();
 });
 
+
+// BA S2 V2.11 — embedded, presentation-only character dialogue.
+const BACharacterDialogue = (() => {
+  const fallback = {
+    start:["좋아, 시작해 볼까?","이번 경기 기대되는군."],
+    good:["좋아, 계획대로야.","이 흐름을 이어 가야지."],
+    bad:["흠, 쉽지 않군.","다음 기회에 만회해야겠어."],
+    block:["그 수는 예상하지 못했어.","좋은 수였군."],
+    overtaken:["아직 끝난 건 아니야.","조금 더 집중해야겠어."],
+    assist:["덕분에 기회가 생겼군.","이 기회를 잘 활용해야지."],
+    win:["좋은 경기였어. 실력 발휘를 했군!","이번엔 내가 앞섰네. 수고했어."],
+    lose:["이번엔 내가 한 수 밀렸군. 다음엔 다를 거야.","좋은 경기였어. 다시 도전할게."],
+    draw:["실력이 비슷했군. 다음에도 겨뤄 보자.","막상막하였네."]
+  };
+  let lastAt=0, timer=null, toast=null, seen=new Set(), previous=new Map();
+  function ai(p){return !!p && (p.type==="ai" || p.isBot===true) && p.type!=="human";}
+  function line(p,event,key,avoidRepeat=false){
+    if(!ai(p))return "";
+    const c=p.character||p, pool=(c.lines||p.lines||{})[event];
+    const list=Array.isArray(pool)?pool.filter(x=>typeof x==="string"&&x.trim()):[];
+    const options=list.length?list:fallback[event]||fallback.good;
+    const id=String(c.id||p.id||p.name||p.seat||"AI")+":"+event;
+    let hash=2166136261;
+    for(const ch of id+":"+String(key))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
+    let index=(hash>>>0)%options.length;
+    if(avoidRepeat&&options.length>1&&previous.get(id)===index)index=(index+1)%options.length;
+    if(avoidRepeat)previous.set(id,index);
+    return String(p.name||c.name||"AI")+": "+options[index];
+  }
+  function clearToast(){
+    if(timer!==null)clearTimeout(timer);timer=null;
+    if(toast){toast.remove();toast=null;}
+  }
+  function reset(){clearToast();seen.clear();previous.clear();lastAt=0;document.querySelectorAll("[data-ba-dialogue-result]").forEach(e=>e.remove());}
+  function say(p,event,key,force=false){
+    if(!ai(p))return false;
+    const id=String(p.seat??p.id??p.name)+":"+event+":"+String(key);
+    if(seen.has(id))return false;
+    seen.add(id);if(seen.size>150)seen.delete(seen.values().next().value);
+    const now=Date.now();if(!force&&now-lastAt<1700)return false;
+    const txt=line(p,event,key,true);if(!txt)return false;
+    clearToast();lastAt=now;
+    toast=document.createElement("div");toast.dataset.baDialogue=event;toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");
+    toast.textContent=txt;
+    Object.assign(toast.style,{position:"fixed",top:"max(64px, calc(env(safe-area-inset-top) + 52px))",left:"50%",transform:"translateX(-50%)",maxWidth:"min(88vw, 460px)",width:"max-content",boxSizing:"border-box",padding:"6px 10px",color:"#fff4db",background:"rgba(24,20,16,.93)",textAlign:"center",fontSize:"clamp(11px, 2.9vw, 14px)",lineHeight:"1.4",borderRadius:"7px",pointerEvents:"none",zIndex:"10000",overflowWrap:"anywhere"});
+    document.body.appendChild(toast);timer=setTimeout(clearToast,force?3200:2500);return true;
+  }
+  function results(container,items,key){
+    if(!container)return;
+    clearToast();
+    const old=container.querySelector("[data-ba-dialogue-result]");
+    if(old?.dataset.baDialogueResult===String(key))return;
+    old?.remove();
+    const valid=items.filter(x=>ai(x.player));if(!valid.length)return;
+    const wrap=document.createElement("div");wrap.dataset.baDialogueResult=String(key);wrap.setAttribute("role","status");
+    Object.assign(wrap.style,{fontSize:"clamp(10px, 2.8vw, 13px)",lineHeight:"1.4",textAlign:"center",overflowWrap:"anywhere",margin:"4px 0",color:"inherit"});
+    for(const item of valid){const p=document.createElement("div");p.dataset.baDialogue=item.event;p.textContent=line(item.player,item.event,key);wrap.appendChild(p);}
+    container.appendChild(wrap);
+  }
+  return {ai,reset,say,results};
+})();
+
+let pwDialoguePrev=null,pwDialogueActive=false;
+function resetPatchDialogue(){BACharacterDialogue.reset();pwDialoguePrev=null;pwDialogueActive=!(window.parent!==window&&!archiveMatchId)&&archiveMode!=="auto";}
+function patchDialogueView(){
+  if(!pwDialogueActive||archiveMode==="auto"||!state||!playerInfos.some(BACharacterDialogue.ai))return;
+  const bot=playerInfos.find(BACharacterDialogue.ai), seat=bot.seat;
+  const current={time:state.players.map(p=>p.time),area:state.players.map(p=>p.area),cash:state.players.map(p=>p.cash),bonus:state.bonus,done:state.done};
+  const before=pwDialoguePrev;pwDialoguePrev=current;
+  if(!before){if(!current.done)BACharacterDialogue.say(bot,"start","start",true);return;}
+  if(current.done||JSON.stringify(before)===JSON.stringify(current))return;
+  const self=current.time[seat]!==before.time[seat]||current.area[seat]!==before.area[seat]||current.cash[seat]!==before.cash[seat];
+  const other=1-seat;
+  const opp=current.time[other]!==before.time[other]||current.area[other]!==before.area[other]||current.cash[other]!==before.cash[other];
+  const event=current.bonus!==before.bonus&&current.bonus===other?"bad":self?"good":opp?"block":null;
+  if(event)BACharacterDialogue.say(bot,event,JSON.stringify(current));
+}
 /* ===== 6. UI State & Character Expressions ===== */
 let gameMode = "ai", pickedCharId = "anis";
 let playerInfos = [];
@@ -1469,6 +1546,7 @@ function startNewGame(opts = {}) {
   if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
   dragMaster?.cancel?.();
   resultSent = false; startTimeMs = Date.now();
+  resetPatchDialogue();
   if (opts.players) {
     playerInfos = opts.players.map((p, idx) => {
       const isAI = p.type === "ai", ch = p.character || null;
@@ -1480,6 +1558,7 @@ function startNewGame(opts = {}) {
         skill,
         portrait: isAI ? (ch?.portrait || fallback.portrait) : (p.profile?.portrait || null),
         expressions: isAI ? (ch?.expressions || null) : null,
+        lines: isAI ? (ch?.lines || fallback.lines || {}) : {},
         traits: isAI ? { skill, ...(ch?.traits || { aggression: 5, risk: 5, patience: 5 }) } : null
       };
     });
@@ -1489,7 +1568,7 @@ function startNewGame(opts = {}) {
       { seat: 0, type: "human", name: gameMode === "local" ? "플레이어 1" : "나", skill: 0, portrait: null, expressions: null, traits: null },
       gameMode === "local"
         ? { seat: 1, type: "human", name: "플레이어 2", skill: 0, portrait: null, expressions: null, traits: null }
-        : { seat: 1, type: "ai", name: aiChar.name, skill: aiChar.skill, portrait: aiChar.portrait, expressions: null, traits: { skill: aiChar.skill, aggression: 5, risk: 5, patience: 5 } }
+        : { seat: 1, type: "ai", name: aiChar.name, skill: aiChar.skill, portrait: aiChar.portrait, expressions: null, lines: aiChar.lines || {}, traits: { skill: aiChar.skill, aggression: 5, risk: 5, patience: 5 } }
     ];
   }
   rng = makeRng(opts.seed ?? `${Date.now()}-${Math.random()}`);
@@ -1776,7 +1855,7 @@ function renderDock() {
   paintPreviewOnly();
 }
 
-function render() { renderHUD(); renderTrack(); renderBoard(); renderDock(); }
+function render() { renderHUD(); renderTrack(); renderBoard(); renderDock(); patchDialogueView(); }
 
 function showResult() {
   const res = result(state);
@@ -1793,6 +1872,8 @@ function showResult() {
     tbody.appendChild(tr);
   });
   $("result-dialog").showModal();
+  if(pwDialogueActive&&archiveMode!=="auto")BACharacterDialogue.results($("winner-box"),
+    playerInfos.filter(BACharacterDialogue.ai).map(player=>({player,event:player.seat===wSeat?"win":"lose"})),"final");
 }
 
 function commitMove(move) {

@@ -1586,6 +1586,7 @@ function normalizePlayers(players, localSeat, isOnline) {
       isBot,
       skill: ch?.skill ?? p.skill ?? p.traits?.skill ?? 6,
       traits: ch?.traits || p.traits || null,
+      lines: isBot ? (ch?.lines || p.lines || {}) : {},
       portrait: ch?.portrait || p.portrait || null,
       expressions: ch?.expressions || p.expressions || null,
     };
@@ -1640,6 +1641,7 @@ window.addEventListener("message", (ev) => {
         return;
       }
 
+      resetJaipurDialogue();
       document.getElementById("startOverlay").classList.remove("show");
       document.getElementById("roundOverlay").classList.remove("show");
 
@@ -1725,6 +1727,83 @@ window.addEventListener("message", (ev) => {
   }
 });
 
+
+// BA S2 V2.11 — embedded, presentation-only character dialogue.
+const BACharacterDialogue = (() => {
+  const fallback = {
+    start:["좋아, 시작해 볼까?","이번 경기 기대되는군."],
+    good:["좋아, 계획대로야.","이 흐름을 이어 가야지."],
+    bad:["흠, 쉽지 않군.","다음 기회에 만회해야겠어."],
+    block:["그 수는 예상하지 못했어.","좋은 수였군."],
+    overtaken:["아직 끝난 건 아니야.","조금 더 집중해야겠어."],
+    assist:["덕분에 기회가 생겼군.","이 기회를 잘 활용해야지."],
+    win:["좋은 경기였어. 실력 발휘를 했군!","이번엔 내가 앞섰네. 수고했어."],
+    lose:["이번엔 내가 한 수 밀렸군. 다음엔 다를 거야.","좋은 경기였어. 다시 도전할게."],
+    draw:["실력이 비슷했군. 다음에도 겨뤄 보자.","막상막하였네."]
+  };
+  let lastAt=0, timer=null, toast=null, seen=new Set(), previous=new Map();
+  function ai(p){return !!p && (p.type==="ai" || p.isBot===true) && p.type!=="human";}
+  function line(p,event,key,avoidRepeat=false){
+    if(!ai(p))return "";
+    const c=p.character||p, pool=(c.lines||p.lines||{})[event];
+    const list=Array.isArray(pool)?pool.filter(x=>typeof x==="string"&&x.trim()):[];
+    const options=list.length?list:fallback[event]||fallback.good;
+    const id=String(c.id||p.id||p.name||p.seat||"AI")+":"+event;
+    let hash=2166136261;
+    for(const ch of id+":"+String(key))hash=Math.imul(hash^ch.charCodeAt(0),16777619);
+    let index=(hash>>>0)%options.length;
+    if(avoidRepeat&&options.length>1&&previous.get(id)===index)index=(index+1)%options.length;
+    if(avoidRepeat)previous.set(id,index);
+    return String(p.name||c.name||"AI")+": "+options[index];
+  }
+  function clearToast(){
+    if(timer!==null)clearTimeout(timer);timer=null;
+    if(toast){toast.remove();toast=null;}
+  }
+  function reset(){clearToast();seen.clear();previous.clear();lastAt=0;document.querySelectorAll("[data-ba-dialogue-result]").forEach(e=>e.remove());}
+  function say(p,event,key,force=false){
+    if(!ai(p))return false;
+    const id=String(p.seat??p.id??p.name)+":"+event+":"+String(key);
+    if(seen.has(id))return false;
+    seen.add(id);if(seen.size>150)seen.delete(seen.values().next().value);
+    const now=Date.now();if(!force&&now-lastAt<1700)return false;
+    const txt=line(p,event,key,true);if(!txt)return false;
+    clearToast();lastAt=now;
+    toast=document.createElement("div");toast.dataset.baDialogue=event;toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");
+    toast.textContent=txt;
+    Object.assign(toast.style,{position:"fixed",top:"max(64px, calc(env(safe-area-inset-top) + 52px))",left:"50%",transform:"translateX(-50%)",maxWidth:"min(88vw, 460px)",width:"max-content",boxSizing:"border-box",padding:"6px 10px",color:"#fff4db",background:"rgba(24,20,16,.93)",textAlign:"center",fontSize:"clamp(11px, 2.9vw, 14px)",lineHeight:"1.4",borderRadius:"7px",pointerEvents:"none",zIndex:"10000",overflowWrap:"anywhere"});
+    document.body.appendChild(toast);timer=setTimeout(clearToast,force?3200:2500);return true;
+  }
+  function results(container,items,key){
+    if(!container)return;
+    clearToast();
+    const old=container.querySelector("[data-ba-dialogue-result]");
+    if(old?.dataset.baDialogueResult===String(key))return;
+    old?.remove();
+    const valid=items.filter(x=>ai(x.player));if(!valid.length)return;
+    const wrap=document.createElement("div");wrap.dataset.baDialogueResult=String(key);wrap.setAttribute("role","status");
+    Object.assign(wrap.style,{fontSize:"clamp(10px, 2.8vw, 13px)",lineHeight:"1.4",textAlign:"center",overflowWrap:"anywhere",margin:"4px 0",color:"inherit"});
+    for(const item of valid){const p=document.createElement("div");p.dataset.baDialogue=item.event;p.textContent=line(item.player,item.event,key);wrap.appendChild(p);}
+    container.appendChild(wrap);
+  }
+  return {ai,reset,say,results};
+})();
+
+let jaipurDialogueActive=false,jaipurDialogueRound=0,jaipurDialogueRevision=-1;
+function resetJaipurDialogue(){BACharacterDialogue.reset();jaipurDialogueActive=true;jaipurDialogueRound=0;jaipurDialogueRevision=-1;}
+function jaipurDialogueView(v){
+  if(!jaipurDialogueActive||baMode==="auto"||!v||v.phase!=="playing")return;
+  const bot=playersMeta.find(BACharacterDialogue.ai);if(!bot)return;
+  if(v.round!==jaipurDialogueRound){
+    jaipurDialogueRound=v.round;jaipurDialogueRevision=v.revision;
+    BACharacterDialogue.say(bot,"start","round:"+v.round,true);return;
+  }
+  if(v.revision<=jaipurDialogueRevision)return;
+  jaipurDialogueRevision=v.revision;
+  const a=v.lastAction;if(!a)return;
+  const event=a.seat===bot.seat?"good":a.type==="sell"?"bad":a.type==="exchange"?"block":null;
+  if(event)BACharacterDialogue.say(bot,event,v.round+":"+v.revision);
+}
 // ==================== UI RENDER ====================
 let state = null, mySeat = 0, rng = mulberry32(Date.now()), botTimer = null, selectedSkill = 6;
 let selectedMarket = new Set(), selectedHand = new Set(), selectedCamels = 0;
@@ -1734,6 +1813,7 @@ const tokSrc = (g,v) => ASSETS[`tok_${g}_${v}`] || ASSETS.tok_gold_5;
 const clearSel = () => { selectedMarket.clear(); selectedHand.clear(); selectedCamels = 0; };
 
 function render(view) {
+  jaipurDialogueView(view);
   const me = view.players[mySeat], opp = view.players[1 - mySeat];
   const myTurn = view.phase === "playing" && view.turn === mySeat;
   const oppMeta = playersMeta[1 - mySeat] || { name:"상대", skill:5, isBot:true };
@@ -1982,6 +2062,12 @@ function showSettle(v) {
   baSettledPhase = v.phase;
   updateSettleButton(v.phase);
   document.getElementById("roundOverlay").classList.add("show");
+  if(jaipurDialogueActive&&baMode!=="auto"){
+    const winner=v.phase==="match_end"?v.winnerSeat:s.winner;
+    BACharacterDialogue.results(document.getElementById("roundSub").parentElement,
+      playersMeta.filter(BACharacterDialogue.ai).map(player=>({player,event:winner===-1?"draw":winner===player.seat?"win":"lose"})),
+      "result:"+v.round+":"+v.phase);
+  }
 }
 
 document.getElementById("myHerdBtn").onclick = () => {
@@ -2006,6 +2092,7 @@ document.getElementById("btnStartMatch").onclick = () => {
   if (baManagedGame()) return;
   startBgm();
   document.getElementById("startOverlay").classList.remove("show");
+  resetJaipurDialogue();
   playersMeta[1].skill = selectedSkill; rng = mulberry32(Date.now() ^ Math.floor(Math.random()*1e9));
   state = createRoundState(1, 0, [0,0], rng); clearSel(); render(viewFor(state, mySeat)); afterChange();
 };
@@ -2041,11 +2128,12 @@ window.BAStandaloneNetwork = {
   mount({ players, seat, net }) {
     isNetworkMode = true; mySeat = seat; netAdapter = net;
     document.getElementById("btnMenu").style.display = "none";
-    playersMeta = players.map(p => ({ seat:p.seat, name:p.name, isBot:!!p.isBot, skill:p.skill??p.traits?.skill??6, portrait:p.portrait||null, expressions:p.expressions||null }));
+    playersMeta = players.map(p => ({ seat:p.seat, name:p.name, isBot:!!p.isBot, skill:p.skill??p.traits?.skill??6, portrait:p.portrait||null, expressions:p.expressions||null, lines:p.character?.lines||p.lines||{} }));
+    resetJaipurDialogue();
     document.getElementById("startOverlay").classList.remove("show");
     if (net.view) render(net.view);
     net.on("view", v => { clearSel(); render(v); if (v.phase!=="playing") showSettle(v); });
-    return { replacePlayer(s, p) { playersMeta[s] = { seat:s, name:p.name, isBot:!!p.isBot, skill:p.skill??6, portrait:p.portrait||null, expressions:p.expressions||null }; }, destroy() { isNetworkMode=false; netAdapter=null; } };
+    return { replacePlayer(s, p) { playersMeta[s] = { seat:s, name:p.name, isBot:!!p.isBot, skill:p.skill??6, portrait:p.portrait||null, expressions:p.expressions||null, lines:p.character?.lines||p.lines||{} }; }, destroy() { isNetworkMode=false; netAdapter=null; } };
   },
   status(msg) { document.getElementById("statusLine").textContent = msg; },
   setRetry() {}, destroy() { isNetworkMode=false; netAdapter=null; }

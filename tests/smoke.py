@@ -20,6 +20,8 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 VIEWPORTS = [('m390', (390, 844)), ('t750', (750, 1200)), ('t1200', (1200, 750))]
+DIALOGUE_GAMES = {'jaipur', 'cartographers', 'patchwork'}
+DIALOGUE_LINES = {k: [f'검증-{k}-대사'] for k in ('start','good','bad','block','overtaken','assist','win','lose','draw')}
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -110,6 +112,8 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
         ranks = res.get('ranking') or []
         if res.get('status') != 'completed' or len(ranks) != n or len({r['seat'] for r in ranks}) != n:
             errors.append(f'{gid} auto {n}P invalid RESULT: {res}')
+        if gid in DIALOGUE_GAMES and p.frame_locator('#runner').locator('[data-ba-dialogue]').count():
+            errors.append(f'{gid}: dialogue visible during auto mode')
         p.evaluate("id => document.querySelector('#runner').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}}, location.origin)", mid)
     p.close()
 
@@ -192,6 +196,9 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
         players = [{'seat': 0, 'type': 'human', 'character': None, 'profile': {'name': '테스트나', 'portrait': None}}] + [
             {'seat': i, 'type': 'ai', 'character': {'id': f'c{i}', 'name': f'AI{i}', 'skill': 6, 'traits': {'aggression': 5, 'risk': 5, 'patience': 5, 'bluff': 5}}} for i in range(1, n)
         ]
+        if gid in DIALOGUE_GAMES:
+            for bot in players[1:]:
+                bot['character']['lines'] = DIALOGUE_LINES
         payload = {'matchId': f'vp-{gid}-{label}', 'gameId': gid, 'gameVersion': ver, 'mode': 'play', 'seed': 42, 'players': players, 'options': {'mapId': 'A'}}
         if gid == 'jaipur' and label == 'm390':
             payload.update(rematchAllowed=True, exitAllowed=True)
@@ -200,10 +207,58 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
         ovf = p.frame_locator('#g').locator('html').evaluate("el => el.scrollWidth - el.ownerDocument.defaultView.innerWidth")
         if ovf > 2:
             errors.append(f'{gid} {label}: horizontal overflow +{ovf}px')
+        if gid in DIALOGUE_GAMES:
+            frame = p.frame_locator('#g')
+            start_line = frame.locator('[data-ba-dialogue="start"]')
+            try:
+                start_line.wait_for(timeout=3000)
+                if '검증-start-대사' not in start_line.inner_text():
+                    errors.append(f'{gid} {label}: character start line not used')
+            except Exception as exc:
+                errors.append(f'{gid} {label}: missing start dialogue ({exc})')
+        if gid == 'cartographers' and label == 'm390':
+            # Execute a legal placement through the game's actual confirmation handler.
+            p.wait_for_timeout(1800)
+            placed = frame.locator('html').evaluate("""() => {
+                const card=CARD_BY_ID[state.currentCardId];
+                for(let sh=0;sh<card.shapes.length;sh++)for(let rot=0;rot<4;rot++)for(let flip=0;flip<2;flip++){
+                    state.shapeIndex=sh;state.rot=rot;state.flip=flip;
+                    for(let r=0;r<11;r++)for(let c=0;c<11;c++)if(isPreviewValid([r,c])){
+                        confirmMove([r,c]); return true;
+                    }
+                }
+                return false;
+            }""")
+            if not placed:
+                errors.append(f'{gid}: no legal dialogue test placement')
+            elif not any('검증-' in x and 'start' not in x for x in frame.locator('[data-ba-dialogue]').all_text_contents()):
+                errors.append(f'{gid}: real placement did not display character reaction')
+        if gid == 'patchwork' and label == 'm390':
+            # Real pass button interaction, after the initial AI turn if any.
+            p.wait_for_timeout(1800)
+            try:
+                frame.locator('#btn-pass').click(timeout=8000)
+                reaction = frame.locator('[data-ba-dialogue]:not([data-ba-dialogue="start"])')
+                reaction.wait_for(timeout=4000)
+                if '검증-' not in reaction.inner_text():
+                    errors.append(f'{gid}: real turn used no character line')
+            except Exception as exc:
+                errors.append(f'{gid}: real turn dialogue failed ({exc})')
         if gid == 'jaipur' and label == 'm390':
             frame = p.frame_locator('#g')
             assert not frame.locator('#startOverlay').is_visible()
             assert not frame.locator('#btnMenu').is_visible()
+            # Confirm a real accepted turn leads to an AI reaction.
+            p.wait_for_timeout(1800)
+            frame.locator('html').evaluate('''() => {
+                if(state.phase==="playing"&&state.turn===mySeat){const m=getAllLegalMoves(state,mySeat)[0];if(m)submitMove(m);}
+            }''')
+            try:
+                reaction=frame.locator('[data-ba-dialogue]:not([data-ba-dialogue="start"])')
+                reaction.wait_for(timeout=4000)
+                if '검증-' not in reaction.inner_text(): errors.append(f'{gid}: no character line on real turn')
+            except Exception as exc:
+                errors.append(f'{gid}: real turn dialogue failed ({exc})')
             # Finish a real seeded match via the unchanged rules/AI engine.
             phase = frame.locator('html').evaluate("""() => {
                 clearTimeout(botTimer);
@@ -218,6 +273,9 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             assert phase == 'match_end'
             p.wait_for_function("() => msgs.some(m=>m?.type==='RESULT')")
             frame.locator('#roundOverlay.show').wait_for()
+            result_lines = frame.locator('[data-ba-dialogue-result] [data-ba-dialogue]').all_text_contents()
+            if not any('검증-win-대사' in x or '검증-lose-대사' in x for x in result_lines):
+                errors.append(f'{gid}: result character dialogue missing')
             assert frame.locator('#btnNextRound').is_disabled(), 'rematch allowed before ACK'
             p.evaluate("id => document.querySelector('#g').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}}, location.origin)", payload['matchId'])
             frame.get_by_role('button', name='새 매치').click()
