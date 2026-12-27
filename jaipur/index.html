@@ -873,7 +873,7 @@ function viewFor(state, seat) {
   };
 }
 
-// ==================== TIERED AI (Lv1-2 < Lv3-4 < Lv5-7 < Lv8-10) ====================
+// ==================== AI ENGINE ====================
 function avgBonusEV(st, t) { const a = st.bonusTokens[t]; return a && a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0; }
 function goodVal(st, g) { const a = st.goodTokens[g]; return a && a.length ? a[0] + (a.length > 1 ? a[1]*0.32 : 0) : 0.2; }
 function visibleScore(st, seat) {
@@ -926,7 +926,7 @@ function evalMove(st, seat, m, isPro) {
       // If selling would leave fewer cards than needed for a stronger upcoming set
       if (endsRound) {
         const afterLead = lead + g + bonus;
-        s += afterLead >= 4 ? 10.0 : afterLead > 0 ? 4.5 : -12.0;
+        s += afterLead >= 4 ? 18.0 : afterLead > 0 ? 9.0 : -25.0;
       } else if (emptiesPile && emptyPiles === 1 && lead > 6) {
         s += 2.8;
       }
@@ -946,7 +946,7 @@ function evalMove(st, seat, m, isPro) {
 
     if (isPro) {
       // Deck depletion closing logic
-      if (deck === 1) s += lead > 2 ? 4.0 : -4.0;
+      if (deck === 0) s += lead > 0 ? 24.0 : -26.0;
       // Prefer building toward a 3/4/5 bonus set if tokens remain
       if (h === 1 && tk.length >= 2) s += 1.1;
       if (h === 2 && st.bonusTokens[3].length > 0) s += 1.3;
@@ -977,9 +977,9 @@ function evalMove(st, seat, m, isPro) {
       if (cnt === 1 && !flipsMajority && p.hand.length < 7) s -= 3.2;
       if (p.camels >= o.camels + 3 && cnt <= 2 && p.hand.length < 7) s -= 2.4;
       // If deck is thin (<= cnt) taking camels may trigger immediate round end
-      if (deck <= cnt) {
-        const afterLead = lead + (flipsMajority ? 5 : 0);
-        s += afterLead > 2 ? 7.5 : -9.0;
+      if (deck < cnt) {
+        const afterLead = lead + camelMargin(p.camels+cnt,o.camels)-camelMargin(p.camels,o.camels);
+        s += afterLead > 0 ? 24.0 : -26.0;
       }
     }
     return s;
@@ -1026,42 +1026,204 @@ function evalMove(st, seat, m, isPro) {
     // 1-ply check: don't hand opponent multiple high goods unless we gain strictly better set
     const oppHighGiven = given.filter(g => HIGH_GOODS.has(g)).length;
     if (oppHighGiven > 0) s -= oppHighGiven * 1.6;
-    // Exchange with camels saves hand space and unlocks bigger sets
+    // Exchange camels preserve existing goods, but still occupy new hand slots
     if (m.camelCount >= 2 && taken.length >= 2 && given.length === 0) s += 1.4;
   }
   return s;
 }
-function chooseAIMove(st, seat, ch, rng) {
-  const moves = getAllLegalMoves(st, seat); if (!moves.length) return null;
-  const sk = Math.max(1, Math.min(10, Number(ch?.skill ?? 5)));
-  const tr = ch?.traits || {};
-  const agg = ((tr.aggression ?? 5) - 5) / 5;   // -1..1
-  const risk = ((tr.risk ?? 5) - 5) / 5;        // -1..1
-  const pat = ((tr.patience ?? 5) - 5) / 5;     // -1..1
-  const isPro = sk >= 8;
-  // Zero-mean jitter calibrated so Lv1-2 < Lv3-4 < Lv5-7 < Lv8-10
-  const j = sk<=2 ? 15.0 : sk<=4 ? 6.8 : sk<=6 ? 2.4 : sk===7 ? 1.4 : sk===8 ? 0.5 : 0;
-  let best = moves[0], bs = -Infinity;
-  for (const m of moves) {
-    let v = evalMove(st, seat, m, isPro);
-    // Subtle character traits modulation (never breaks tier hierarchy)
-    if (m.type === "sell") {
-      if (m.count <= 2) v -= pat * 1.1 + risk * 0.6;
-      if (m.count >= 4) v += pat * 1.2 + risk * 0.9;
-    } else if (m.type === "take_good") {
-      const g = st.market[m.marketIdx];
-      if (HIGH_GOODS.has(g)) v += agg * 0.9;
-    } else if (m.type === "take_camels") {
-      v += agg * 0.5;
-    }
-    if (sk<=2 && m.type==="sell" && m.count===1) v += 4.2;
-    if (sk<=2 && m.type==="take_camels") v += 1.2;
-    if (sk>=3 && sk<=4 && m.type==="sell" && m.count>=4) v -= 1.0;
-    const u = (rng()+rng()+rng())/3 - 0.5;
-    const n = j === 0 ? v : v + u*j*3.4;
-    if (n > bs) { bs = n; best = m; }
+
+// ==================== FAIR LEVEL 1-10 AI ====================
+// The AI reads only its own cards, visible goods/discards, card counts and bonus tiers.
+// Inferring the herd by card conservation is legal public-information arithmetic.
+const JAIPUR_AI_LEVELS = [
+  null,
+  {noise:18, reserve:0, pro:false, lapse:.32, tactics:0, breadth:0, samples:0},
+  {noise:14, reserve:.12, pro:false, lapse:.24, tactics:0, breadth:0, samples:0},
+  {noise:10, reserve:.35, pro:false, lapse:.17, tactics:0, breadth:0, samples:0},
+  {noise:7, reserve:.65, pro:false, lapse:.10, tactics:.15, breadth:0, samples:0},
+  {noise:4.8, reserve:1.00, pro:true, lapse:.06, tactics:.30, breadth:0, samples:0},
+  {noise:3.2, reserve:1.40, pro:true, lapse:.035, tactics:.45, breadth:0, samples:0},
+  {noise:1.9, reserve:1.85, pro:true, lapse:.015, tactics:.60, breadth:0, samples:0},
+  {noise:.9, reserve:2.35, pro:true, lapse:.005, tactics:.80, breadth:0, samples:0},
+  {noise:.25, reserve:2.65, pro:true, lapse:0, tactics:1.0, breadth:3, samples:2},
+  {noise:0, reserve:2.85, pro:true, lapse:0, tactics:1.0, breadth:4, samples:3}
+];
+const TOTAL_CARDS = Object.values(DECK_COUNTS).reduce((a,b)=>a+b,0);
+function camelMargin(a,b){return a>b?5:a<b?-5:0;}
+function publicHerd(st,seat){
+  const p=st.players[seat],o=st.players[1-seat];
+  return Math.max(0,Math.min(DECK_COUNTS.camel,TOTAL_CARDS-st.deck.length-st.market.filter(Boolean).length-st.discard.length-p.hand.length-p.camels-o.hand.length));
+}
+function unknownBonuses(st,seat,t){
+  const pool=INITIAL_BONUS_TOKENS[t].slice();
+  for(const b of st.players[seat].bonusTokens){
+    if(b.tier!==t)continue;
+    const i=pool.indexOf(b.val);
+    if(i>=0)pool.splice(i,1);
   }
-  return best;
+  return pool;
+}
+function fairAIState(st,seat){
+  const p=st.players[seat],o=st.players[1-seat],bonusTokens={},avg={};
+  for(const t of [3,4,5]){
+    const a=unknownBonuses(st,seat,t);
+    avg[t]=a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+    bonusTokens[t]=Array(st.bonusTokens[t].length).fill(avg[t]);
+  }
+  const players=[];
+  players[seat]=p;
+  players[1-seat]={hand:Array(o.hand.length).fill(null),camels:publicHerd(st,seat),goodsTokens:o.goodsTokens,bonusTokens:o.bonusTokens.map(b=>({tier:b.tier,val:avg[b.tier]})),hasCamelToken:false};
+  return {deck:{length:st.deck.length},market:st.market,goodTokens:st.goodTokens,bonusTokens,players,phase:st.phase,turn:st.turn,discard:st.discard};
+}
+function skillEval(st,seat,m,cfg,traits){
+  const p=st.players[seat],o=st.players[1-seat],deck=st.deck.length,empty=emptyPilesCount(st);
+  const agg=((traits?.aggression??5)-5)/5,risk=((traits?.risk??5)-5)/5,pat=((traits?.patience??5)-5)/5,bluff=((traits?.bluff??5)-5)/5;
+  const pressure=empty>=2||deck<=8;
+  let v=evalMove(st,seat,m,cfg.pro);
+  if(m.type==="take_camels"){
+    const n=countIn(st.market,"camel"),need=Math.max(0,5-p.camels);
+    const reserve=Math.min(n,need),time=deck<4?.35:deck<=8?.65:empty>=2?.82:1;
+    v+=reserve*cfg.reserve*time;
+    // A refill is less dangerous when the rival is near the hand limit.
+    v+=cfg.tactics*(n*(o.hand.length>=6?.35:-.17)+(n>=3&&p.camels<2?.55:0));
+    if(p.camels>=6&&!pressure)v-=cfg.tactics*Math.min(n,2)*.8;
+    // Exact majority swing, including a tie and both sides' 5 points.
+    if(pressure&&deck>=n){
+      const oldFlip=p.camels<=o.camels&&p.camels+n>o.camels;
+      v+=cfg.tactics*(.35*(camelMargin(p.camels+n,o.camels)-camelMargin(p.camels,o.camels))-(oldFlip?1.2:0));
+    }
+    v+=agg*.5+risk*.35;
+  }else if(m.type==="sell"){
+    if(m.count<=2)v-=pat*1.1+risk*.6;
+    if(m.count>=4)v+=pat*1.2+risk*.9;
+    if(cfg.lapse>=.24&&m.count===1)v+=3.6;
+    // Save extra goods only when there is real time to assemble a larger set.
+    if(cfg.pro&&deck>8&&empty<2&&m.count===2&&!HIGH_GOODS.has(m.good)&&countIn(st.market,m.good)>=2)v-=cfg.tactics*1.2;
+  }else if(m.type==="take_good"){
+    if(HIGH_GOODS.has(st.market[m.marketIdx]))v+=agg*.9;
+  }else if(m.type==="exchange"){
+    const c=m.camelCount;
+    if(c){
+      const change=camelMargin(p.camels-c,o.camels)-camelMargin(p.camels,o.camels);
+      v+=cfg.tactics*(pressure?.36:.12)*change;
+    }
+    const highGiven=m.handIdxs.filter(i=>HIGH_GOODS.has(p.hand[i])).length;
+    v-=bluff*.4*highGiven;
+  }
+  return v;
+}
+// Determinization: sample plausible unknown hands/decks from public remaining counts,
+// never copy real opponent cards, unseen prize values, or actual deck order.
+function sampledAIWorld(st,seat,rng){
+  const p=st.players[seat],o=st.players[1-seat],left={...DECK_COUNTS};
+  for(const c of p.hand)left[c]--;
+  for(const c of st.market)if(c)left[c]--;
+  for(const c of st.discard)left[c]--;
+  const oc=publicHerd(st,seat);left.camel-=p.camels+oc;
+  const goods=[];
+  for(const g of GOODS)for(let i=0;i<left[g];i++)goods.push(g);
+  const pool=shuffle(goods,rng),oppHand=pool.splice(0,o.hand.length);
+  const deck=shuffle(pool.concat(Array(Math.max(0,left.camel)).fill("camel")),rng);
+  if(deck.length!==st.deck.length||oppHand.length!==o.hand.length)return null;
+  const bonusTokens={},oppBonuses=[];
+  for(const t of [3,4,5]){
+    const arr=shuffle(unknownBonuses(st,seat,t),rng);
+    for(const b of o.bonusTokens)if(b.tier===t)oppBonuses.push({tier:t,val:arr.pop()??0});
+    bonusTokens[t]=arr;
+    if(arr.length!==st.bonusTokens[t].length)return null;
+  }
+  const players=[];
+  players[seat]={hand:p.hand.slice(),camels:p.camels,goodsTokens:p.goodsTokens.map(x=>({...x})),bonusTokens:p.bonusTokens.map(x=>({...x})),hasCamelToken:false};
+  players[1-seat]={hand:oppHand,camels:oc,goodsTokens:o.goodsTokens.map(x=>({...x})),bonusTokens:oppBonuses,hasCamelToken:false};
+  return {round:st.round,turn:st.turn,phase:st.phase,seals:st.seals.slice(),deck,market:st.market.slice(),discard:st.discard.slice(),goodTokens:Object.fromEntries(GOODS.map(g=>[g,st.goodTokens[g].slice()])),bonusTokens,players,lastAction:null,roundSummary:null,winnerSeat:null,revision:st.revision};
+}
+function aiTop(st,seat,cfg,traits,moves=getAllLegalMoves(st,seat)){
+ const fair=fairAIState(st,seat);let best=null,bv=-Infinity;
+ for(const m of moves){const v=skillEval(fair,seat,m,cfg,traits);if(v>bv){bv=v;best=m;}}
+ return {m:best,v:bv};
+}
+function forecastAI(world,seat,m){
+ const w=JSON.parse(JSON.stringify(world));
+ if(!applyMove(w,seat,m))return -40;
+ if(w.phase!=="playing")return w.roundSummary.winner===seat?24:w.roundSummary.winner===-1?0:-30;
+ const reply=aiTop(w,1-seat,JAIPUR_AI_LEVELS[8],null);
+ if(!reply.m)return 0;
+ // A reply's tactical value is an opportunity cost, not a real score.
+ let v=-.28*Math.max(0,reply.v);
+ if(!applyMove(w,1-seat,reply.m))return v;
+ if(w.phase!=="playing")return v+(w.roundSummary.winner===seat?20:w.roundSummary.winner===-1?0:-24);
+ const own=aiTop(w,seat,JAIPUR_AI_LEVELS[8],null);
+ v+=.25*Math.max(0,own.v);
+ return Math.max(-40,Math.min(36,v));
+}
+
+function aiPosition(w,seat){
+ const early=Math.min(1,w.deck.length/19),empty=emptyPilesCount(w);
+ const f=k=>{
+  const p=w.players[k];
+  const scored=p.goodsTokens.reduce((a,b)=>a+b.val,0)+p.bonusTokens.reduce((a,b)=>a+b.val,0);
+  let held=0;
+  for(const g of GOODS){
+   const n=countIn(p.hand,g),tk=w.goodTokens[g];
+   if(!n)continue;
+   let q=tk.slice(0,n).reduce((a,b)=>a+b,0);
+   if(n>=3)q+=avgBonusEV(w,n>=5?5:n);
+   if(HIGH_GOODS.has(g)&&n===1)q*=.55;
+   // A set that can be sold immediately is more valuable than isolated cards.
+   held+=q*(n>=3?1.0:n===2?.88:.78);
+  }
+  const reserve=Math.min(5,p.camels)*1.45+Math.max(0,p.camels-5)*.2;
+  const handFactor=empty>=2?.35:.60+.10*early;
+  return scored+held*handFactor+reserve*(empty>=2?.2:early);
+ };
+ return f(seat)-f(1-seat)+camelMargin(w.players[seat].camels,w.players[1-seat].camels)*(empty>=2?.85:.3+.30*(1-early));
+}
+function deeperForecastAI(world,seat,m,plies){
+ const w=JSON.parse(JSON.stringify(world));
+ if(!applyMove(w,seat,m))return -40;
+ for(let i=1;i<plies&&w.phase==="playing";i++){
+   const reply=aiTop(w,w.turn,JAIPUR_AI_LEVELS[8],null);
+   if(!reply.m||!applyMove(w,w.turn,reply.m))break;
+ }
+ if(w.phase!=="playing"){
+   const diff=scorePlayer(w.players[seat]).total-scorePlayer(w.players[1-seat]).total;
+   return (w.roundSummary.winner===seat?35:w.roundSummary.winner===-1?0:-40)+.2*diff;
+ }
+ return aiPosition(w,seat)-aiPosition(world,seat);
+}
+
+function chooseAIMove(st,seat,ch,rng){
+ const moves=getAllLegalMoves(st,seat);if(!moves.length)return null;
+ const sk=Math.max(1,Math.min(10,Math.round(Number(ch?.skill)||5)));
+ const cfg=JAIPUR_AI_LEVELS[sk],traits=ch?.traits||null;
+ const fair=fairAIState(st,seat);
+ // Low levels sometimes choose a plausible action class without optimizing it.
+ if(cfg.lapse>0&&rng()<cfg.lapse){
+   const categories=[...new Set(moves.map(m=>m.type))];
+   const kind=categories[Math.floor(rng()*categories.length)];
+   const pool=moves.filter(m=>m.type===kind);
+   return pool[Math.floor(rng()*pool.length)];
+ }
+ const ranked=moves.map(m=>{
+   const u=(rng()+rng()+rng())/3-.5;
+   return {m,v:skillEval(fair,seat,m,cfg,traits)+u*cfg.noise*3.4};
+ }).sort((a,b)=>b.v-a.v);
+ if(!cfg.breadth||ranked.length<2)return ranked[0].m;
+ const top=ranked.filter((x,i)=>i<cfg.breadth&&x.v>=ranked[0].v-7);
+ if(top.length<2)return top[0].m;
+ const samples=[];
+ for(let i=0;i<cfg.samples;i++){
+   const w=sampledAIWorld(st,seat,mulberry32((rng()*4294967296)>>>0));
+   if(w)samples.push(w);
+ }
+ if(!samples.length)return top[0].m;
+ let best=top[0],bs=-Infinity;
+ for(const x of top){
+   const f=samples.reduce((a,w)=>a+(sk===10?deeperForecastAI(w,seat,x.m,4):forecastAI(w,seat,x.m)),0)/samples.length;
+   const v=x.v*(sk===10?0.7:1)+f*(sk===10?1:0.78);
+   if(v>bs){bs=v;best=x;}
+ }
+ return best.m;
 }
 
 // ==================== PROCEDURAL FOLEY SFX & HAPTICS ====================
@@ -1282,7 +1444,7 @@ function animateMoveFX(prevView, seat, move) {
 
 // ==================== BAS2 V1.6 CONTRACT, ONLINE V1, AUTO & STORAGE ====================
 const GAME_ID = "jaipur";
-const GAME_VERSION = "1.0.2";
+const GAME_VERSION = "1.0.3";
 const PROTOCOL_VERSION = 1;
 const NETWORK_VERSION = 1;
 const KEY_ACTIVE = "ba_s2_jaipur_active_match_v1";
