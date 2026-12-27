@@ -193,11 +193,36 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             {'seat': i, 'type': 'ai', 'character': {'id': f'c{i}', 'name': f'AI{i}', 'skill': 6, 'traits': {'aggression': 5, 'risk': 5, 'patience': 5, 'bluff': 5}}} for i in range(1, n)
         ]
         payload = {'matchId': f'vp-{gid}-{label}', 'gameId': gid, 'gameVersion': ver, 'mode': 'play', 'seed': 42, 'players': players, 'options': {'mapId': 'A'}}
+        if gid == 'jaipur' and label == 'm390':
+            payload.update(rematchAllowed=True, exitAllowed=True)
         p.evaluate("x => document.querySelector('#g').contentWindow.postMessage({type:'START',protocolVersion:1,payload:x}, location.origin)", payload)
         p.wait_for_timeout(700)
         ovf = p.frame_locator('#g').locator('html').evaluate("el => el.scrollWidth - el.ownerDocument.defaultView.innerWidth")
         if ovf > 2:
             errors.append(f'{gid} {label}: horizontal overflow +{ovf}px')
+        if gid == 'jaipur' and label == 'm390':
+            frame = p.frame_locator('#g')
+            assert not frame.locator('#startOverlay').is_visible()
+            assert not frame.locator('#btnMenu').is_visible()
+            # Finish a real seeded match via the unchanged rules/AI engine.
+            phase = frame.locator('html').evaluate("""() => {
+                clearTimeout(botTimer);
+                const r=mulberry32(111);let st=createRoundState(1,0,[0,0],r),n=0;
+                while(st.phase!=='match_end'&&n++<500){
+                    if(st.phase==='round_end'){const w=st.roundSummary.winner;st=createRoundState(st.round+1,w===-1?0:1-w,st.seals,r);continue;}
+                    const m=chooseAIMove(st,st.turn,{skill:6},r);
+                    if(!m||!applyMove(st,st.turn,m))throw Error('illegal AI action');
+                }
+                state=st;clearSel();render(viewFor(state,mySeat));afterChange();return st.phase;
+            }""")
+            assert phase == 'match_end'
+            p.wait_for_function("() => msgs.some(m=>m?.type==='RESULT')")
+            frame.locator('#roundOverlay.show').wait_for()
+            assert frame.locator('#btnNextRound').is_disabled(), 'rematch allowed before ACK'
+            p.evaluate("id => document.querySelector('#g').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}}, location.origin)", payload['matchId'])
+            frame.get_by_role('button', name='새 매치').click()
+            p.wait_for_function("id => msgs.some(m=>m?.type==='REMATCH'&&m.payload?.matchId===id)", arg=payload['matchId'])
+            assert not frame.locator('#startOverlay').is_visible(), 'prototype overlay opened after managed match'
         p.close()
 
     return errors

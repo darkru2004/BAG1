@@ -18,6 +18,6 @@
   "networkVersion": 1,
   "cover": "assets/cover.png",
   "protocolVersion": 1,
-  "uiRevision": 3,
+  "uiRevision": 4,
   "spine": "assets/spine.png"
 }

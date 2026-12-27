@@ -641,7 +641,7 @@ function s2PaintSelf(el,raw,active){
         </div>
         <div style="width:100%;display:flex;flex-direction:column;gap:8px;">
           <button class="primary-btn" id="btnStartMatch">거래 시작</button>
-          <div class="bridge-note">독립 실행 미리보기 · 엔진/AI 튜닝 진행 중</div>
+          <div class="bridge-note">독립 실행 · 상대 난이도 선택</div>
         </div>
       </div>
     </div>
@@ -1453,7 +1453,10 @@ const KEY_PENDING = "ba_s2_jaipur_pending_result_v1";
 
 let baParentOrigin = null;
 let baMatchId = null;
+const baEmbedded = window.parent !== window;
 let baMode = "standalone"; // standalone | play | auto | multiplayer
+let baRematchAllowed = false, baExitAllowed = false, baResultAcked = false, baRoundActionPending = false, baSettledPhase = null;
+function baManagedGame() { return baEmbedded || baMode !== "standalone" || isNetworkMode; }
 let baStartedAt = 0;
 let baIsOnline = false;
 let baHostSeat = 0;
@@ -1609,6 +1612,11 @@ window.addEventListener("message", (ev) => {
 
       baMatchId = mid;
       baMode = p.mode || "play";
+      baRematchAllowed = p.rematchAllowed === true && baMode === "play";
+      baExitAllowed = p.exitAllowed === true && baMode === "play";
+      baResultAcked = false; baRoundActionPending = false; baSettledPhase = null;
+      document.getElementById("btnMenu").style.display = "none";
+      clearTimeout(botTimer);
       baStartedAt = Date.now();
       baSeenActionIds.clear();
       baLatestRemoteView = null;
@@ -1703,11 +1711,13 @@ window.addEventListener("message", (ev) => {
       document.getElementById("statusLine").textContent = `통신 오류: ${p.message || "연결 실패"}`;
 
     } else if (msg.type === "ACK") {
-      const ackMid = p.matchId || baMatchId;
-      if (ackMid) {
+      const ackMid = p.matchId;
+      if (ackMid && ackMid === baMatchId) {
         recordDoneId(ackMid);
         safeRemove(KEY_PENDING);
         clearActiveMatch();
+        baResultAcked = true;
+        if (baSettledPhase === "match_end") updateSettleButton("match_end");
       }
     }
   } catch (err) {
@@ -1942,6 +1952,23 @@ function afterChange() {
     oppRibbon.classList.remove("thinking");
   }
 }
+function updateSettleButton(phase) {
+  const btn = document.getElementById("btnNextRound");
+  if (phase !== "match_end") {
+    btn.textContent = "다음 라운드"; btn.disabled = false; return;
+  }
+  if (!baManagedGame()) {
+    btn.textContent = "새 매치"; btn.disabled = false; return;
+  }
+  if (baRoundActionPending) return;
+  if (baRematchAllowed || baExitAllowed) {
+    btn.textContent = baResultAcked ? (baRematchAllowed ? "새 매치" : "아카이브로 돌아가기") : "경기 결과 저장 중…";
+    btn.disabled = !baResultAcked;
+  } else {
+    btn.textContent = "결과 확인 후 아카이브 나가기";
+    btn.disabled = true;
+  }
+}
 function showSettle(v) {
   const s = v.roundSummary; if (!s) return;
   const sm = s.scores[mySeat], so = s.scores[1-mySeat], nm = playersMeta[1-mySeat].name || "상대";
@@ -1952,7 +1979,8 @@ function showSettle(v) {
     <tr><td>보너스</td><td>${sm.bonusSum} (${sm.bonusCount})</td><td>${so.bonusSum} (${so.bonusCount})</td></tr>
     <tr><td>낙타 (${sm.camels}:${so.camels})</td><td>+${sm.camelPts}</td><td>+${so.camelPts}</td></tr>
     <tr><td><b>합계</b></td><td class="num">${sm.total}</td><td class="num">${so.total}</td></tr></tbody>`;
-  document.getElementById("btnNextRound").textContent = v.phase==="match_end" ? "새 매치" : "다음 라운드";
+  baSettledPhase = v.phase;
+  updateSettleButton(v.phase);
   document.getElementById("roundOverlay").classList.add("show");
 }
 
@@ -1972,17 +2000,27 @@ document.getElementById("btnSell").onclick = () => {
   const h = Array.from(selectedHand); if (h.length) submitMove({type:"sell", good:v.players[mySeat].hand[h[0]], count:h.length});
 };
 document.getElementById("btnSound").onclick = (e) => { sfxOn = !sfxOn; e.currentTarget.style.opacity = sfxOn ? "1" : "0.4"; if (sfxOn) startBgm(); else stopBgm(); };
-document.getElementById("btnMenu").onclick = () => { if (!isNetworkMode) { clearTimeout(botTimer); document.getElementById("startOverlay").classList.add("show"); } };
+document.getElementById("btnMenu").onclick = () => { if (!baManagedGame()) { clearTimeout(botTimer); document.getElementById("startOverlay").classList.add("show"); } };
 document.querySelectorAll(".tier-btn").forEach(b => b.onclick = () => { document.querySelectorAll(".tier-btn").forEach(x=>x.classList.remove("active")); b.classList.add("active"); selectedSkill = Number(b.dataset.skill); });
 document.getElementById("btnStartMatch").onclick = () => {
+  if (baManagedGame()) return;
   startBgm();
   document.getElementById("startOverlay").classList.remove("show");
   playersMeta[1].skill = selectedSkill; rng = mulberry32(Date.now() ^ Math.floor(Math.random()*1e9));
   state = createRoundState(1, 0, [0,0], rng); clearSel(); render(viewFor(state, mySeat)); afterChange();
 };
 document.getElementById("btnNextRound").onclick = () => {
+  const phase = baIsOnline && !baIsHost ? baLatestRemoteView?.phase : isNetworkMode ? netAdapter?.view?.phase : state?.phase;
+  if (phase === "match_end" && baManagedGame()) {
+    if (!baResultAcked || baRoundActionPending || !baMatchId || !(baRematchAllowed || baExitAllowed)) return;
+    baRoundActionPending = true;
+    const btn = document.getElementById("btnNextRound");
+    btn.disabled = true; btn.textContent = baRematchAllowed ? "새 매치 준비 중…" : "아카이브로 돌아가는 중…";
+    baPost(baRematchAllowed ? "REMATCH" : "EXIT", {matchId:baMatchId, gameId:GAME_ID});
+    return;
+  }
   document.getElementById("roundOverlay").classList.remove("show");
-  if (isNetworkMode) return;
+  if (isNetworkMode || !phase) return;
   if (baIsOnline) {
     if (baIsHost && state && state.phase === "round_end") {
       state = createRoundState(state.round+1, state.roundSummary.winner===-1?0:1-state.roundSummary.winner, state.seals, rng);
@@ -1992,7 +2030,7 @@ document.getElementById("btnNextRound").onclick = () => {
     }
     return;
   }
-  if (state.phase === "match_end") { clearActiveMatch(); document.getElementById("startOverlay").classList.add("show"); return; }
+  if (state.phase === "match_end") { clearActiveMatch(); if (!baManagedGame()) document.getElementById("startOverlay").classList.add("show"); return; }
   state = createRoundState(state.round+1, state.roundSummary.winner===-1?0:1-state.roundSummary.winner, state.seals, rng);
   clearSel(); render(viewFor(state, mySeat)); saveActiveMatch(); afterChange();
 };
@@ -2002,6 +2040,7 @@ window.BAStandaloneNetwork = {
   viewFor(st, s) { return viewFor(st, s); },
   mount({ players, seat, net }) {
     isNetworkMode = true; mySeat = seat; netAdapter = net;
+    document.getElementById("btnMenu").style.display = "none";
     playersMeta = players.map(p => ({ seat:p.seat, name:p.name, isBot:!!p.isBot, skill:p.skill??p.traits?.skill??6, portrait:p.portrait||null, expressions:p.expressions||null }));
     document.getElementById("startOverlay").classList.remove("show");
     if (net.view) render(net.view);
@@ -2018,7 +2057,12 @@ window.BAStandaloneNetwork = {
   if (pending && pending.matchId && !loadDoneIds().includes(pending.matchId)) {
     baPost("RESULT", pending);
   }
-  if (location.hash.includes("ba_network=1")) return;
+  // The archive owns the initial START and each new match identity.
+  if (baEmbedded || location.hash.includes("ba_network=1")) {
+    document.getElementById("btnMenu").style.display = "none";
+    document.getElementById("statusLine").textContent = "아카이브 경기 연결 중…";
+    return;
+  }
   state = createRoundState(1, 0, [0,0], rng);
   render(viewFor(state, mySeat));
   document.getElementById("startOverlay").classList.add("show");
