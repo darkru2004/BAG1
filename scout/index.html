@@ -2236,7 +2236,7 @@ function s2PaintSelf(el,raw,active){
         isBot: !!p.isBot,
         color: p.color || (p.char && p.char.color) || '#8f1722',
         initial: p.initial || (p.name ? p.name.slice(0, 1) : '?'),
-        standingUrl: p.isBot ? p.standingUrl || null : null,
+        standingUrl: null,
         hand: p.seat === safeSeat ? (p.hand || []).map(baCloneCard) : [],
         handCount: (p.hand || []).length,
         chips: p.chips || 0,
@@ -2848,6 +2848,7 @@ function s2PaintSelf(el,raw,active){
   let isGuestMode = false;
   let s2Net = null;
   let s2OnlineProfiles=[];
+  let s2OnlineChars=[];
 
   function isHostAuth() {
     return !isGuestMode;
@@ -2910,7 +2911,9 @@ function s2PaintSelf(el,raw,active){
       players: view.players.map(p => ({
         ...p,
         isHuman: !p.isBot,
-        char: p.isBot ? makeArchiveChar(p, p.seat) : {...makeArchiveChar(p,p.seat),...s2HumanProfile(s2OnlineProfiles[p.seat],p.name),standingUrl:s2OnlineProfiles[p.seat]?.portrait||null},
+        char: p.isBot
+          ? { ...makeArchiveChar(p, p.seat), ...(s2OnlineChars[p.seat] || {}), portrait: s2OnlineChars[p.seat]?.portrait || null, standingUrl: s2OnlineChars[p.seat]?.standingUrl || null }
+          : { ...makeArchiveChar(p, p.seat), ...s2HumanProfile(s2OnlineProfiles[p.seat], p.name), standingUrl: s2OnlineProfiles[p.seat]?.portrait || null },
         hand: Array.isArray(p.hand) ? p.hand : [],
       })),
     };
@@ -4189,6 +4192,7 @@ function s2PaintSelf(el,raw,active){
     s2ActiveMatchId=p.matchId; s2MatchStartMs=performance.now();
     s2OnlineProfiles=p.players.map(x=>s2HumanProfile(x.profile,'참가자 '+(x.seat+1)));
     const players=s2NormalizePlayers(p.players.map(x=>({...x,name:s2OnlineProfiles[x.seat].name,profile:s2OnlineProfiles[x.seat]})),false);
+    s2OnlineChars=players.map(x=>x.char);
     s2Net=new S2Network(p,s2Post,{
       rev:()=>state?.revision??0,
       view:seat=>state?{...baViewFor(state,seat),pendingSSShow:!!pendingSSShow}:null,

@@ -1455,6 +1455,78 @@
       white-space: nowrap !important;
     }
   }
+
+  /* Mobile portrait (390x844): keep full table scrollable and fit 2P 1v1 cleanly without clipping 1P bottom */
+  @media (max-width: 599px) and (orientation: portrait) {
+    #game-root .az-table {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch !important;
+    }
+    #game-root [data-players="2"].az-table {
+      gap: 3px !important;
+      padding: 2px 6px 8px !important;
+    }
+    #game-root [data-players="2"] .az-opps {
+      max-width: 248px !important;
+      margin: 0 auto !important;
+    }
+    #game-root [data-players="2"] .az-opps .az-board {
+      padding: 3px 6px 6px !important;
+      --az-tile: 11px !important;
+    }
+    #game-root [data-players="2"] .az-opps .az-head {
+      height: 26px !important;
+      min-height: 26px !important;
+      margin-bottom: 1px !important;
+    }
+    #game-root [data-players="2"] .az-opps .az-grid {
+      gap: 4px !important;
+    }
+    #game-root [data-players="2"] .az-opps .az-floor {
+      margin-top: 2px !important;
+      padding-bottom: 1px !important;
+    }
+    #game-root [data-players="2"] .az-opps .az-info {
+      font-size: 8px !important;
+      line-height: 1.05 !important;
+    }
+    #game-root [data-players="2"] .az-market {
+      width: min(100%, 230px) !important;
+    }
+    #game-root [data-players="2"] .az-factory .az-tiles {
+      --az-tile: 13px !important;
+    }
+    #game-root [data-players="2"] .az-me {
+      max-width: 366px !important;
+    }
+    #game-root [data-players="2"] .az-me .az-board {
+      padding: 4px 6px 5px !important;
+      --az-tile: clamp(14px, 4.3vw, 17px) !important;
+    }
+    #game-root [data-players="2"] .az-me .az-head {
+      height: 32px !important;
+      min-height: 32px !important;
+      margin-bottom: 2px !important;
+    }
+    #game-root [data-players="2"] .az-me .az-grid {
+      gap: 5px !important;
+    }
+    #game-root [data-players="2"] .az-me .az-floor {
+      margin-top: 2px !important;
+      gap: 3px !important;
+    }
+    #game-root [data-players="2"] .az-me .az-info {
+      font-size: 8.5px !important;
+      line-height: 1.1 !important;
+    }
+    #game-root [data-players="2"] .az-actionbar {
+      padding: 2px 6px !important;
+      font-size: 11px !important;
+      min-height: 24px !important;
+    }
+  }
 </style>
 </head>
 <body>
