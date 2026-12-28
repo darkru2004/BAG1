@@ -1,0 +1,38 @@
+{
+  "id": "lama",
+  "nameKo": "라마",
+  "nameEn": "L.A.M.A.",
+  "version": "2.0.0",
+  "caseVersion": "0.1.0",
+  "uiRevision": 11,
+  "entry": "index.html",
+  "players": {
+    "min": 2,
+    "max": 6
+  },
+  "supportedPlayers": [
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "leaguePlayers": [
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "modes": [
+    "competitive",
+    "auto",
+    "multiplayer"
+  ],
+  "protocolVersion": 1,
+  "networkVersion": 1,
+  "onlineBots": true,
+  "cover": "assets/cover.png",
+  "spine": "assets/spine.png",
+  "bgm": "assets/bgm.ogg"
+}
