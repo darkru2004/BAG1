@@ -1089,6 +1089,10 @@ function initGame() {
   setLog('게임 시작! 필요하면 버리기/교환 후 카드를 눌러 몬스터를 공격하세요.');
   renderAll();
   setTimeout(() => showSpeech(1, LINES.start[Math.floor(Math.random()*LINES.start.length)]), 550);
+  if(cpMatch&&!G.players[0].isHuman){
+    busy=true;renderAll();
+    void runAiTurn(G.players[0]).catch(e=>{busy=false;renderAll();cpPost('ERROR',{matchId:cpMatch.matchId,message:String(e.message||e)});});
+  }
 }
 
 // ======================== HELPERS ========================
@@ -2689,7 +2693,7 @@ let cpMatch=null, cpOutcome=null, cpSaved=false, cpStartedAt=0, cpActionLock=fal
 let cpRevision=0, cpSeenRevision=-1, cpLastStateAt=0, cpSequence=0, cpPendingInput=false, cpSyncTimer=null;
 let cpPrompt=null, cpPromptSequence=0, cpGuestPrompt=null, cpGuestAnswer=null, cpLastInputs=new Map(), cpReadyTimer=null;
 const cpPeer=()=>cpMatch?.network?.seat;
-const cpSeat=()=>Number.isInteger(cpPeer())?cpPeer():0;
+const cpSeat=()=>Number.isInteger(cpPeer())?cpPeer():(cpMatch?.players.find(p=>p.type==='human')?.seat??0);
 const cpHost=()=>!!cpMatch&&cpMatch.mode==='multiplayer'&&cpSeat()===0;
 const cpGuest=()=>!!cpMatch&&cpMatch.mode==='multiplayer'&&cpSeat()!==0;
 const cpCanAct=()=>!!G&&!G.over&&!busy&&!cpActionLock&&!cpPendingInput&&G.turnSeat===cpSeat()&&G.players[cpSeat()]?.isHuman;
@@ -2864,8 +2868,8 @@ function cpRematch(){
 function cpValidStart(p){
   return p&&p.gameId===CP_GAME&&p.gameVersion===CP_VERSION&&typeof p.matchId==='string'&&['play','multiplayer'].includes(p.mode)&&
     Array.isArray(p.players)&&p.players.length>=2&&p.players.length<=6&&p.players.every((x,i)=>x?.seat===i&&['human','ai'].includes(x.type))&&
-    p.players[0].type==='human'&&(p.mode==='play'?p.players.filter(x=>x.type==='human').length===1:
-      p.network?.version===1&&p.network.hostSeat===0&&Number.isInteger(p.network.seat)&&p.players[p.network.seat]?.type==='human'&&p.players.filter(x=>x.type==='human').length>=2&&p.players.filter(x=>x.type==='human').length<=4);
+     (p.mode==='play'?p.players.filter(x=>x.type==='human').length===1:
+      p.players[0].type==='human'&&p.network?.version===1&&p.network.hostSeat===0&&Number.isInteger(p.network.seat)&&p.players[p.network.seat]?.type==='human'&&p.players.filter(x=>x.type==='human').length>=2&&p.players.filter(x=>x.type==='human').length<=4);
 }
 function cpStart(p){
   if(cpMatch||!cpValidStart(p))return;

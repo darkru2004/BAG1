@@ -133,6 +133,26 @@ def check_native_host(browser, base, gdir, meta):
     finally:p.close()
     p=page()
     try:
+        players=[{'seat':0,'type':'ai','character':{'id':'test-ai','name':'선공 AI','skill':1}},
+                 {**roster[0],'seat':1}]
+        (f,)=open_frames(p,1,players,'native-second-seat')
+        assert f.evaluate("cpSeat()===1&&G.players[1].isHuman&&!G.players[0].isHuman")
+        f.evaluate("config.speed='fast'")
+        # The original AI may ask for an exchange or a discard before our turn.
+        deadline=time.monotonic()+25
+        while time.monotonic()<deadline and not f.evaluate('G.turnSeat===1&&cpCanAct()'):
+            for selector in ['#trade-req-modal.open #tr-accept','#event-modal.open #ev-ok','#discard1-modal.open #d1-grid > *']:
+                b=f.locator(selector).first
+                if b.is_visible():b.click(timeout=1500)
+            p.wait_for_timeout(100)
+        assert f.evaluate('G.turnSeat===1&&G.turnCount===2&&cpCanAct()')
+        f.locator('#hand-row > *').first.click()
+        f.locator('#act-left:not([disabled])').click()
+        f.wait_for_function("G.discardedThisTurn&&G.turnSeat===1")
+    except Exception as e:errors.append(f'{gid} local second seat: {e}')
+    finally:p.close()
+    p=page()
+    try:
         host,guest=open_frames(p,2,roster,'native-online')
         assert host.evaluate('G.players[1].isHuman&&G.turnSeat===0')
         assert guest.evaluate("G.players[1].name==='참가 테스트'&&G.castleDeck.every(x=>x===null)&&G.monsterPile.every(x=>x===null)&&cpSeat()===1")
