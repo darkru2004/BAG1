@@ -1055,8 +1055,8 @@ function initGame() {
     const hand = [];
     for (let k = 0; k < hMax; k++) hand.push(fullDeck.pop());
     players.push({
-      seat: i, name: NAMES[i], isHuman: i === 0,
-      avatar: ASSETS[`avatar_${i}`] || ASSETS.avatar_0,
+      seat: i, name: cpIdentity(i).name, isHuman: cpIdentity(i).isHuman,
+      avatar: cpIdentity(i).avatar,
       hand, score: 0, kills: 0, trophies: []
     });
   }
@@ -1100,6 +1100,7 @@ function delay(ms) {
 }
 let _castTimer = null;
 function showCastCard(player, card) {
+  cpFx('showCastCard',[{seat:player?.seat,name:player?.name},card]);
   if (!card || !player) return;
   const el = document.getElementById('cast-toast');
   const caster = document.getElementById('cast-caster');
@@ -1115,8 +1116,11 @@ function showCastCard(player, card) {
 }
 function setLog(txt) {
   document.getElementById('log-bar').textContent = txt;
+  cpSyncSoon();
 }
 function showSpeech(seatIdx, text) {
+  [seatIdx,text]=cpDialogue(seatIdx,text);if(seatIdx<0)return;
+  cpFx('showSpeech',[seatIdx,text]);
   if (!G || !G.players[seatIdx]) return;
   const el = document.querySelector(`.seat[data-seat="${seatIdx}"]`);
   if (!el) return;
@@ -1138,6 +1142,7 @@ function showSpeech(seatIdx, text) {
   speechTimer = setTimeout(() => bubble.classList.remove('show'), 2200);
 }
 function spawnFxAt(arc, ring, imgKey = 'fx_plus1') {
+  cpFx('spawnFxAt',[arc,ring,imgKey]);
   const wrap = document.getElementById('board-overlay');
   const pos = polarToPct(arcAngleDeg(arc), RING_RADIUS[ring]);
   const fx = document.createElement('div');
@@ -1195,9 +1200,10 @@ function spawnFlash(x, y) {
   setTimeout(() => f.remove(), 280);
 }
 function playAttackFx(card, m, killer, isKill) {
+  cpFx('playAttackFx',[card,m,killer?{seat:killer.seat,isHuman:killer.isHuman}:null,isKill]);
   const layer = document.getElementById('fx-layer'); if (!layer || !m) return;
   const to = getMonsterScreenPos(m.arc, m.ring);
-  const from = (killer && !killer.isHuman)
+  const from = (killer && killer.seat !== cpSeat())
     ? getSeatScreenPos(killer.seat)
     : { x: window.innerWidth / 2, y: window.innerHeight - 88 };
   const kind = card ? card.kind : 'attack';
@@ -1270,6 +1276,7 @@ function playAttackFx(card, m, killer, isKill) {
   }
 }
 function flyTrophyToSeat(m, seatIdx) {
+  cpFx('flyTrophyToSeat',[m,seatIdx]);
   const layer = document.getElementById('fx-layer'); if (!layer) return;
   const from = getMonsterScreenPos(m.arc, m.ring);
   const to = getSeatScreenPos(seatIdx);
@@ -1321,7 +1328,8 @@ function flyCardBetween(from, to, imgKey, opts = {}) {
   setTimeout(() => el.remove(), config.speed === 'slow' ? 660 : 460);
 }
 function flyDiscardDrawFx(seatIdx, discardedCard) {
-  const actor = seatIdx === 0 ? getHandScreenPos() : getSeatScreenPos(seatIdx);
+  cpFx('flyDiscardDrawFx',[seatIdx,discardedCard]);
+  const actor = seatIdx === cpSeat() ? getHandScreenPos() : getSeatScreenPos(seatIdx);
   const deck = getDeckScreenPos();
   flyCardBetween(actor, deck, discardedCard ? discardedCard.art : 'back_castle', { startRot: -4, endRot: 18, endScale: 0.55 });
   setTimeout(() => {
@@ -1329,20 +1337,23 @@ function flyDiscardDrawFx(seatIdx, discardedCard) {
   }, config.speed === 'slow' ? 210 : 120);
 }
 function flyTradeSwapFx(seatA, seatB, cardA, cardB) {
-  const posA = seatA === 0 ? getHandScreenPos() : getSeatScreenPos(seatA);
-  const posB = seatB === 0 ? getHandScreenPos() : getSeatScreenPos(seatB);
+  cpFx('flyTradeSwapFx',[seatA,seatB,cardA,cardB]);
+  const posA = seatA === cpSeat() ? getHandScreenPos() : getSeatScreenPos(seatA);
+  const posB = seatB === cpSeat() ? getHandScreenPos() : getSeatScreenPos(seatB);
   flyCardBetween(posA, posB, cardA ? cardA.art : 'back_castle', { startRot: -10, endRot: 12, endScale: 0.85 });
   setTimeout(() => {
     flyCardBetween(posB, posA, cardB ? cardB.art : 'back_castle', { startRot: 10, endRot: -12, endScale: 0.85 });
   }, 55);
 }
 function shakeBoard() {
+  cpFx('shakeBoard',[]);
   const bw = document.getElementById('board-wrap');
   bw.classList.remove('shake');
   void bw.offsetWidth;
   bw.classList.add('shake');
 }
 function showDieRoll(val) {
+  cpFx('showDieRoll',[val]);
   SFX.dice();
   const t = document.getElementById('die-toast');
   const img = document.getElementById('die-toast-img');
@@ -1407,6 +1418,7 @@ function checkEndGame() {
 
 // ======================== RENDERING ========================
 function renderAll() {
+  cpSyncSoon();
   renderSeats();
   renderStatus();
   renderBoard();
@@ -1415,13 +1427,14 @@ function renderAll() {
 }
 
 function renderSeats() {
+  cpSyncSoon();
   const cont = document.getElementById('hud-seats');
   cont.innerHTML = '';
   for (const p of G.players) {
     const div = document.createElement('div');
     div.className = 'seat' +
       (p.seat === G.turnSeat ? ' active' : '') +
-      (G.tradeMode && !p.isHuman && p.hand.length > 0 ? ' trade-target' : '');
+      (G.tradeMode && p.seat !== cpSeat() && G.turnSeat === cpSeat() && p.hand.length > 0 ? ' trade-target' : '');
     div.dataset.seat = p.seat;
     const tr = p.trophies || [];
     const showTr = tr.slice(-5);
@@ -1441,6 +1454,7 @@ function renderSeats() {
 }
 
 function renderStatus() {
+  cpSyncSoon();
   document.getElementById('monster-left').textContent = G.monsterPile.length;
   document.getElementById('deck-sub').textContent = `성덱 ${G.castleDeck.length} · 버림 ${G.castleDiscard.length}`;
   const phaseNames = {
@@ -1451,15 +1465,16 @@ function renderStatus() {
     5: '5단계: 몬스터 이동',
     6: '6단계: 몬스터 등장'
   };
-  const turnWho = G.turnSeat === 0 ? '' : `[${G.players[G.turnSeat].name}] `;
+  const turnWho = G.turnSeat === cpSeat() ? '' : `[${G.players[G.turnSeat].name}] `;
   document.getElementById('phase-banner').textContent = turnWho + (phaseNames[G.phase] || '');
 }
 
 function renderBoard() {
+  cpSyncSoon();
   const ov = document.getElementById('board-overlay');
   ov.innerHTML = '';
   const curP = G.players[G.turnSeat];
-  const selCard = (G.turnSeat === 0 && selectedCardId) ? curP.hand.find(c => c.id === selectedCardId) : null;
+  const selCard = (G.turnSeat === cpSeat() && selectedCardId) ? curP.hand.find(c => c.id === selectedCardId) : null;
 
   // Towers (6)
   for (let i = 0; i < 6; i++) {
@@ -1485,7 +1500,7 @@ function renderBoard() {
     w.style.transform = `translate(-50%, -50%) rotate(${ang}deg)`;
     w.innerHTML = `<img src="${G.walls[i] ? ASSETS.wall_intact : ASSETS.wall_broken}" alt="성벽" />` +
       (G.fortify[i] ? `<img class="fortify-badge" src="${ASSETS.token_fortify}" alt="강화" />` : '');
-    w.onclick = () => onWallClick(i);
+    w.onclick = () => cpInput('wall',i);
     ov.appendChild(w);
   }
 
@@ -1513,7 +1528,7 @@ function renderBoard() {
         `<img src="${ASSETS[m.img]}" alt="${m.name}" />` +
         `<img class="mon-hp" src="${ASSETS['hp_' + Math.max(1, Math.min(4, m.hp))]}" alt="HP" />` +
         (m.tarred ? `<img class="mon-tar" src="${ASSETS.token_tar}" alt="타르" />` : '');
-      div.onclick = () => onMonsterClick(m.id);
+      div.onclick = () => cpInput('monster',m.id);
       ov.appendChild(div);
     });
   }
@@ -1664,7 +1679,7 @@ function renderCardPreview() {
   const box = document.getElementById('card-preview');
   if (!box) return;
   if (!G || G.over) { box.classList.remove('show'); box.innerHTML = ''; return; }
-  const me = G.players[0];
+  const me = G.players[cpSeat()];
   const targetId = hoveredCardId || selectedCardId;
   const c = targetId ? me.hand.find(x => x.id === targetId) : null;
   if (!c) { box.classList.remove('show'); box.innerHTML = ''; return; }
@@ -1674,10 +1689,11 @@ function renderCardPreview() {
 }
 
 function renderHand() {
+  cpSyncSoon();
   const row = document.getElementById('hand-row');
   row.innerHTML = '';
-  const me = G.players[0];
-  const myTurn = G.turnSeat === 0 && !busy && !G.over;
+  const me = G.players[cpSeat()];
+  const myTurn = cpCanAct();
   for (const c of me.hand) {
     const isSel = c.id === selectedCardId;
     const isCombo = c.id === niceShotCardId || c.id === brickMortarFirstId;
@@ -1686,7 +1702,7 @@ function renderHand() {
       combo: isCombo,
       dimmed: !myTurn
     });
-    el.onclick = () => onCardClick(c.id);
+    el.onclick = () => cpInput('card',c.id);
     el.onmouseenter = () => { if (window.matchMedia('(hover: hover)').matches) { hoveredCardId = c.id; renderCardPreview(); } };
     el.onmouseleave = () => { if (hoveredCardId === c.id) { hoveredCardId = null; renderCardPreview(); } };
     row.appendChild(el);
@@ -1695,8 +1711,9 @@ function renderHand() {
 }
 
 function renderButtons() {
-  const myTurn = G.turnSeat === 0 && !busy && !G.over;
-  const selCard = (myTurn && selectedCardId) ? G.players[0].hand.find(c => c.id === selectedCardId) : null;
+  cpSyncSoon();
+  const myTurn = cpCanAct();
+  const selCard = (myTurn && selectedCardId) ? G.players[cpSeat()].hand.find(c => c.id === selectedCardId) : null;
 
   const bLeft = document.getElementById('act-left');
   const bCenter = document.getElementById('act-center');
@@ -1707,12 +1724,12 @@ function renderButtons() {
     bLeft.innerHTML = `<img src="${ASSETS.btn_discard_draw}" alt="버리고 뽑기" />`;
     bLeft.disabled = !myTurn || !selCard;
     bLeft.className = 'img-btn' + (myTurn && selCard ? ' glow' : '');
-    bLeft.onclick = doDiscardDraw;
+    bLeft.onclick = () => cpInput('discard');
   } else {
     bLeft.innerHTML = `<img src="${ASSETS.btn_trade}" alt="교환" />`;
     bLeft.disabled = !myTurn || G.tradedThisTurn || G.phase > 3 || !selCard;
     bLeft.className = 'img-btn' + (G.tradeMode ? ' glow' : '');
-    bLeft.onclick = toggleTradeMode;
+    bLeft.onclick = () => cpInput('tradeMode');
   }
 
   // Center: Play/Attack selected instant card
@@ -1720,20 +1737,20 @@ function renderButtons() {
   const isInstant = selCard && (selCard.kind === 'draw2' || selCard.kind === 'missing' || selCard.kind === 'scavenge');
   bCenter.disabled = !myTurn || !isInstant;
   bCenter.className = 'img-btn' + (isInstant ? ' glow' : '');
-  bCenter.onclick = () => { if (selCard) playInstantCard(selCard); };
+  bCenter.onclick = () => { if (selCard) cpInput('instant',selCard.id); };
 
   // Right: End Turn
   bRight.innerHTML = `<img src="${ASSETS.btn_end_turn}" alt="턴 종료" />`;
   bRight.disabled = !myTurn;
   bRight.className = 'img-btn';
-  bRight.onclick = endHumanTurn;
+  bRight.onclick = () => cpInput('end');
 }
 
 // ======================== PLAYER INTERACTIONS ========================
 function onCardClick(cardId) {
-  if (G.turnSeat !== 0 || busy || G.over) return;
+  if (!G.players[G.turnSeat].isHuman || busy || G.over) return;
   SFX.click();
-  const me = G.players[0];
+  const me = G.players[G.turnSeat];
   const card = me.hand.find(c => c.id === cardId);
   if (!card) return;
 
@@ -1793,11 +1810,11 @@ function onCardClick(cardId) {
 }
 
 function doDiscardDraw() {
-  if (G.turnSeat !== 0 || busy || G.discardedThisTurn || !selectedCardId) return;
-  const me = G.players[0];
+  if (!G.players[G.turnSeat].isHuman || busy || G.discardedThisTurn || !selectedCardId) return;
+  const me = G.players[G.turnSeat];
   const old = discardFromHand(me, selectedCardId);
   const drawn = drawCastleCard(me);
-  flyDiscardDrawFx(0, old);
+  flyDiscardDrawFx(me.seat, old);
   G.discardedThisTurn = true;
   G.phase = 3;
   selectedCardId = null;
@@ -1807,7 +1824,7 @@ function doDiscardDraw() {
 }
 
 function toggleTradeMode() {
-  if (G.turnSeat !== 0 || busy || G.tradedThisTurn) return;
+  if (!G.players[G.turnSeat].isHuman || busy || G.tradedThisTurn) return;
   G.tradeMode = !G.tradeMode;
   setLog(G.tradeMode ? '교환할 동료 초상화를 누르세요!' : '교환 취소.');
   renderAll();
@@ -1828,7 +1845,7 @@ function shouldAcceptTrade(responder, requester, wantCard, giveCard) {
     }
   }
   // 3. Standard (competitive VP) mode: may reject kill-steal cards for bad offers
-  const tier = Number(config.aiLevel) || 2;
+  const tier = cpTier(responder);
   if (config.mode === 'standard') {
     const isNext = ((requester.seat + 1) % G.players.length) === responder.seat;
     const giveDead = !aiCardUseful(giveCard, G.monsters);
@@ -1844,7 +1861,7 @@ function shouldAcceptTrade(responder, requester, wantCard, giveCard) {
   return { ok: true, reason: '좋아, 잘 써줘!' };
 }
 
-function askHumanTradeModal(requester, giveCard, wantCard) {
+function cpLocalTradeModal(requester, giveCard, wantCard) {
   return new Promise(resolve => {
     document.getElementById('tr-title').textContent = `${requester.name}의 교환 요청`;
     document.getElementById('tr-sub').textContent = `[${giveCard.name}]을(를) 주고, 내 [${wantCard.name}]을(를) 원합니다.`;
@@ -1860,7 +1877,7 @@ function askHumanTradeModal(requester, giveCard, wantCard) {
   });
 }
 
-function askHumanDiscard1Modal(player) {
+function cpLocalDiscard1Modal(player) {
   return new Promise(resolve => {
     const modal = document.getElementById('discard1-modal');
     const grid = document.getElementById('d1-grid');
@@ -1879,10 +1896,10 @@ function askHumanDiscard1Modal(player) {
 }
 
 function onSeatClick(seatIdx) {
-  if (seatIdx === 0 || !G) return;
-  const me = G.players[0];
+  if (!G || seatIdx === cpSeat()) return;
+  const me = G.players[cpSeat()];
   const ally = G.players[seatIdx];
-  const isTradeAsk = G.tradeMode && G.turnSeat === 0 && !busy && !G.tradedThisTurn && !!selectedCardId;
+  const isTradeAsk = G.tradeMode && cpCanAct() && !G.tradedThisTurn && !!selectedCardId;
   const myCard = isTradeAsk ? me.hand.find(c => c.id === selectedCardId) : null;
 
   const modal = document.getElementById('trade-pick-modal');
@@ -1897,28 +1914,7 @@ function onSeatClick(seatIdx) {
     if (myCard) {
       el.onclick = () => {
         modal.classList.remove('open');
-        const res = shouldAcceptTrade(ally, me, ac, myCard);
-        if (!res.ok) {
-          SFX.warn();
-          showSpeech(seatIdx, res.reason);
-          setLog(`${ally.name}이(가) 교환을 거절함: "${res.reason}"`);
-          G.tradeMode = false;
-          renderAll();
-          return;
-        }
-        me.hand = me.hand.filter(c => c.id !== myCard.id);
-        ally.hand = ally.hand.filter(c => c.id !== ac.id);
-        me.hand.push(ac);
-        ally.hand.push(myCard);
-        flyTradeSwapFx(0, seatIdx, myCard, ac);
-        G.tradeMode = false;
-        G.tradedThisTurn = true;
-        G.phase = 4;
-        selectedCardId = null;
-        SFX.click();
-        showSpeech(seatIdx, res.reason);
-        setLog(`${ally.name}와 [${myCard.name}] ↔ [${ac.name}] 교환 완료!`);
-        renderAll();
+        cpInput('trade',seatIdx,ac.id);
       };
     } else {
       el.style.cursor = 'default';
@@ -1938,9 +1934,40 @@ function onSeatClick(seatIdx) {
   modal.classList.add('open');
 }
 
-function playInstantCard(card) {
-  if (G.turnSeat !== 0 || busy) return;
-  const me = G.players[0];
+async function cpTrade(seatIdx,cardId) {
+  const me=G.players[G.turnSeat], ally=G.players[seatIdx];
+  const myCard=me?.hand.find(c=>c.id===selectedCardId), ac=ally?.hand.find(c=>c.id===cardId);
+  if(!me?.isHuman || !ally || ally===me || !myCard || !ac || !G.tradeMode || G.tradedThisTurn || busy || G.over) return;
+  if(ally.isHuman){busy=true;renderAll();}
+  try {
+        const res = ally.isHuman ? {ok:await askHumanTradeModal(me,myCard,ac,ally.seat),reason:'교환 요청 응답'} : shouldAcceptTrade(ally,me,ac,myCard);
+        if (!res.ok) {
+          SFX.warn();
+          showSpeech(seatIdx, res.reason);
+          setLog(`${ally.name}이(가) 교환을 거절함: "${res.reason}"`);
+          G.tradeMode = false;
+          renderAll();
+          return;
+        }
+        me.hand = me.hand.filter(c => c.id !== myCard.id);
+        ally.hand = ally.hand.filter(c => c.id !== ac.id);
+        me.hand.push(ac);
+        ally.hand.push(myCard);
+        flyTradeSwapFx(me.seat, seatIdx, myCard, ac);
+        G.tradeMode = false;
+        G.tradedThisTurn = true;
+        G.phase = 4;
+        selectedCardId = null;
+        SFX.click();
+        showSpeech(seatIdx, res.reason);
+        setLog(`${ally.name}와 [${myCard.name}] ↔ [${ac.name}] 교환 완료!`);
+        renderAll();
+  } finally {busy=false;renderAll();}
+}
+
+async function playInstantCard(card) {
+  if (!G.players[G.turnSeat].isHuman || busy) return;
+  const me = G.players[G.turnSeat];
   G.phase = 4;
   if (card.kind === 'draw2') {
     discardFromHand(me, card.id);
@@ -1962,29 +1989,24 @@ function playInstantCard(card) {
       setLog('버림 더미가 비어 있습니다.');
       return;
     }
-    const grid = document.getElementById('scav-grid');
-    grid.innerHTML = '';
-    G.castleDiscard.slice().reverse().forEach(dc => {
-      const el = makeCardEl(dc, { extraClass: 'scav-card' });
-      el.onclick = () => {
-        discardFromHand(me, card.id);
-        G.castleDiscard = G.castleDiscard.filter(x => x.id !== dc.id);
-        me.hand.push(dc);
-        selectedCardId = null;
-        document.getElementById('scav-modal').classList.remove('open');
-        SFX.build();
-        setLog(`스캐빈지 성공! [${dc.name}] 회수.`);
-        renderAll();
-      };
-      grid.appendChild(el);
-    });
-    document.getElementById('scav-modal').classList.add('open');
+    busy=true;renderAll();
+    try {
+      const chosen=await cpAsk(G.turnSeat,'scavenge',{cards:G.castleDiscard.slice().reverse()},()=>cpScavengePicker(G.castleDiscard.slice().reverse()));
+      const dc=G.castleDiscard.find(x=>x.id===chosen);
+      if(!dc || !me.hand.some(x=>x.id===card.id)) return;
+      discardFromHand(me, card.id);
+      G.castleDiscard = G.castleDiscard.filter(x => x.id !== dc.id);
+      me.hand.push(dc);
+      selectedCardId = null;
+      SFX.build();
+      setLog(`스캐빈지 성공! [${dc.name}] 회수.`);
+    } finally {busy=false;renderAll();}
   }
 }
 
 function onWallClick(wallIdx) {
-  if (G.turnSeat !== 0 || busy || !selectedCardId) return;
-  const me = G.players[0];
+  if (!G.players[G.turnSeat].isHuman || busy || !selectedCardId) return;
+  const me = G.players[G.turnSeat];
   const card = me.hand.find(c => c.id === selectedCardId);
   if (!card) return;
 
@@ -2014,8 +2036,8 @@ function onWallClick(wallIdx) {
 }
 
 function onMonsterClick(monId) {
-  if (G.turnSeat !== 0 || busy || !selectedCardId) return;
-  const me = G.players[0];
+  if (!G.players[G.turnSeat].isHuman || busy || !selectedCardId) return;
+  const me = G.players[G.turnSeat];
   const card = me.hand.find(c => c.id === selectedCardId);
   const m = G.monsters.find(x => x.id === monId);
   if (!card || !m || !cardCanHitMonster(card, m)) return;
@@ -2086,7 +2108,7 @@ function damageMonster(m, dmg, killer, showFx=true, card=null) {
 
 // ======================== TURN RESOLUTION ========================
 async function endHumanTurn() {
-  if (G.turnSeat !== 0 || busy || G.over) return;
+  if (!G.players[G.turnSeat].isHuman || busy || G.over) return;
   selectedCardId = null; niceShotCardId = null; brickMortarFirstId = null; G.tradeMode = false;
   await finishTurnSequence();
 }
@@ -2137,7 +2159,7 @@ async function finishTurnSequence() {
     await runAiTurn(nextP);
   } else {
     busy = false;
-    setLog('내 차례! 카드를 선택해 방어하세요.');
+    setLog(G.turnSeat === cpSeat() ? '내 차례! 카드를 선택해 방어하세요.' : `${nextP.name} 차례! 카드를 선택해 방어하세요.`);
     renderAll();
   }
 }
@@ -2200,7 +2222,7 @@ function rotateAllMonsters(dir) {
   }
 }
 
-function waitModal(title, imgKey, desc) {
+function cpLocalEventModal(title, imgKey, desc) {
   return new Promise(resolve => {
     document.getElementById('ev-title').textContent = title;
     document.getElementById('ev-img').src = ASSETS[imgKey];
@@ -2234,7 +2256,7 @@ async function drawAndResolveMonsters(count) {
       const boss = { ...tok, arc, ring: 'forest', tarred: false };
       G.monsters.push(boss);
       renderBoard();
-      if (G.turnSeat === 0) await waitModal(`보스 등장! ${tok.name}`, tok.img, `${arc}번 숲 출현 — ${tok.desc}`);
+      if (G.players[G.turnSeat].isHuman) await waitModal(`보스 등장! ${tok.name}`, tok.img, `${arc}번 숲 출현 — ${tok.desc}`);
       else { setLog(`보스 [${tok.name}] ${arc}번 숲 출현!`); await delay(650); }
       if (tok.sub === 'goblin_king') remaining += 3;
       else if (tok.sub === 'orc_warlord') moveAllMonstersInward(ARC_COLOR[arc]);
@@ -2248,7 +2270,7 @@ async function drawAndResolveMonsters(count) {
       // Event token
       SFX.warn();
       G.monsterDiscard.push(tok);
-      if (G.turnSeat === 0) await waitModal(`이벤트: ${tok.name}`, tok.img, tok.desc);
+      if (G.players[G.turnSeat].isHuman) await waitModal(`이벤트: ${tok.name}`, tok.img, tok.desc);
       else { setLog(`이벤트 [${tok.name}] 발동!`); await delay(650); }
 
       if (tok.sub === 'move_red') moveAllMonstersInward('red');
@@ -2271,7 +2293,7 @@ async function drawAndResolveMonsters(count) {
             const chosen = await askHumanDiscard1Modal(p);
             if (chosen) {
               discardFromHand(p, chosen.id);
-              flyCardBetween(getHandScreenPos(), getDeckScreenPos(), chosen.art, { startRot: -5, endRot: 20, endScale: 0.55 });
+              flyCardBetween(p.seat===cpSeat()?getHandScreenPos():getSeatScreenPos(p.seat), getDeckScreenPos(), chosen.art, { startRot: -5, endRot: 20, endScale: 0.55 });
               setLog(`[${chosen.name}] 버림!`);
             }
           } else {
@@ -2341,7 +2363,7 @@ function aiCardUseful(c, mons) {
 }
 
 async function runAiTurn(ai) {
-  const tier = Number(config.aiLevel) || 2;
+  const tier = cpTier(ai);
   const tierLabel = tier === 1 ? '초보' : (tier === 2 ? '숙련' : '베테랑');
   setLog(`${ai.name} (${tierLabel}) 차례 진행 중...`);
   await delay(460);
@@ -2395,7 +2417,7 @@ async function runAiTurn(ai) {
           const give = ai.hand.find(c => (c.kind === 'attack' || c.kind === 'hero') && !G.monsters.some(m => cardCanHitMonster(c, m)));
           if (want && give) {
             const ok = other.isHuman
-              ? await askHumanTradeModal(ai, give, want)
+              ? await askHumanTradeModal(ai, give, want, other.seat)
               : shouldAcceptTrade(other, ai, want, give).ok;
             if (!ok) {
               showSpeech(other.seat, other.isHuman ? '거절했어!' : '그건 못 줘!');
@@ -2432,7 +2454,7 @@ async function runAiTurn(ai) {
                     || ai.hand[0];
           if (give && (tier >= 2 || give.kind !== 'hero')) {
             const res = other.isHuman
-              ? { ok: await askHumanTradeModal(ai, give, want), reason: '아쉽네!' }
+              ? { ok: await askHumanTradeModal(ai, give, want, other.seat), reason: '아쉽네!' }
               : shouldAcceptTrade(other, ai, want, give);
             if (!res.ok) {
               showSpeech(other.seat, res.reason);
@@ -2607,6 +2629,7 @@ function showEndModal() {
   }
   document.getElementById('end-summary').innerHTML = html;
   document.getElementById('end-modal').classList.add('open');
+  cpFinish();
 }
 
 // ======================== WIRE UI ========================
@@ -2634,9 +2657,10 @@ document.getElementById('btn-close-settings').onclick = () => document.getElemen
 document.getElementById('scav-cancel').onclick = () => document.getElementById('scav-modal').classList.remove('open');
 document.getElementById('btn-restart').onclick = () => {
   document.getElementById('settings-modal').classList.remove('open');
-  initGame();
+  if (!cpMatch) initGame();
 };
 document.getElementById('end-restart').onclick = () => {
+  if(cpMatch){cpRematch();return;}
   document.getElementById('end-modal').classList.remove('open');
   initGame();
 };
@@ -2644,6 +2668,7 @@ document.getElementById('end-restart').onclick = () => {
 function bindGroup(id, key) {
   document.querySelectorAll(`#${id} .pill-opt`).forEach(btn => {
     btn.onclick = () => {
+      if(cpMatch && key!=='speed')return;
       document.querySelectorAll(`#${id} .pill-opt`).forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       const v = btn.dataset.v;
@@ -2657,7 +2682,226 @@ bindGroup('opt-speed', 'speed');
 bindGroup('opt-ai', 'aiLevel');
 bindGroup('opt-diff', 'difficulty');
 
-initGame();
+// BAS2 managed-play adapter. All mutations, draws, random choices and AI remain
+// in the supplied native game functions. Guests are view/intent clients only.
+const CP_GAME='castle-panic', CP_VERSION='1.1.0';
+let cpMatch=null, cpOutcome=null, cpSaved=false, cpStartedAt=0, cpActionLock=false;
+let cpRevision=0, cpSeenRevision=-1, cpLastStateAt=0, cpSequence=0, cpPendingInput=false, cpSyncTimer=null;
+let cpPrompt=null, cpPromptSequence=0, cpGuestPrompt=null, cpGuestAnswer=null, cpLastInputs=new Map(), cpReadyTimer=null;
+const cpPeer=()=>cpMatch?.network?.seat;
+const cpSeat=()=>Number.isInteger(cpPeer())?cpPeer():0;
+const cpHost=()=>!!cpMatch&&cpMatch.mode==='multiplayer'&&cpSeat()===0;
+const cpGuest=()=>!!cpMatch&&cpMatch.mode==='multiplayer'&&cpSeat()!==0;
+const cpCanAct=()=>!!G&&!G.over&&!busy&&!cpActionLock&&!cpPendingInput&&G.turnSeat===cpSeat()&&G.players[cpSeat()]?.isHuman;
+const cpName=(value,fallback)=>String(value??fallback).replace(/[<>&"'`\u0000-\u001f\u007f]/g,'').slice(0,24)||fallback;
+const cpPortrait=(value,fallback)=>typeof value==='string'&&value.length<=2000000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)?value:fallback;
+function cpIdentity(seat){
+  const fall=ASSETS[`avatar_${seat}`]||ASSETS.avatar_0;
+  const p=cpMatch?.players?.[seat];
+  if(!p)return {name:NAMES[seat],avatar:fall,isHuman:seat===0};
+  return {name:cpName(p.type==='human'?p.profile?.name:p.character?.name,NAMES[seat]),avatar:cpPortrait(p.type==='human'?p.profile?.portrait:p.character?.portrait,fall),isHuman:p.type==='human'};
+}
+function cpTier(p){
+  const v=cpMatch?.players?.[p?.seat]?.character?.skill;
+  return Number.isInteger(v)?(v<=3?1:v<=7?2:3):(Number(config.aiLevel)||2);
+}
+function cpDialogue(seat,text){
+  if(!cpMatch||cpGuest())return [seat,text];
+  const key=Object.keys(LINES).find(k=>LINES[k].includes(text));
+  if(!key)return [seat,text];
+  if(G?.players[seat]?.isHuman){const ai=G.players.find(p=>!p.isHuman);if(!ai)return [-1,text];seat=ai.seat;}
+  const category={start:'start',hit:'good',slay:'good',danger:'bad',build:'assist',trade:'assist',win:'win',lose:'lose'}[key];
+  const lines=cpMatch.players[seat]?.character?.lines?.[category];
+  return [seat,Array.isArray(lines)&&lines.length?String(lines[(G?.turnCount||0)%lines.length]).slice(0,160):text];
+}
+function cpPost(type,payload){
+  if(window.parent===window)return;
+  window.parent.postMessage({type,protocolVersion:1,payload},location.origin);
+}
+function cpSend(to,data){if(cpMatch)cpPost('NET_SEND',{matchId:cpMatch.matchId,to,data});}
+function cpPeers(){return cpMatch?.players.filter(p=>p.type==='human'&&p.seat!==0).map(p=>p.seat)||[];}
+function cpBroadcast(data){for(const seat of cpPeers())cpSend(seat,data);}
+function cpState(){
+  // No shuffled future order or embedded portraits leave the host; all hands
+  // and public discard cards are visible under the supplied game's UI.
+  const {castleDeck,monsterPile,monsterDiscard,players,...rest}=G;
+  return {state:{...rest,castleDeck:Array(castleDeck.length).fill(null),monsterPile:Array(monsterPile.length).fill(null),monsterDiscard:[],players:players.map(({avatar,...p})=>p)},busy:busy||cpActionLock,sel:selectedCardId,nice:niceShotCardId,brick:brickMortarFirstId,log:document.getElementById('log-bar').textContent,outcome:cpOutcome};
+}
+function cpSnapshot(to=null){
+  if(!cpHost()||!G)return;
+  const data={kind:'state',rev:cpRevision,...cpState()};
+  if(to===null)cpBroadcast(data);else cpSend(to,data);
+}
+function cpSyncSoon(){
+  if(!cpHost()||!G||cpSyncTimer!==null)return;
+  cpSyncTimer=setTimeout(()=>{cpSyncTimer=null;cpRevision++;cpSnapshot();},0);
+}
+function cpFx(name,args){if(cpHost())cpBroadcast({kind:'fx',name,args});}
+const cpFX={showSpeech,showCastCard,spawnFxAt,playAttackFx,flyTrophyToSeat,flyDiscardDrawFx,flyTradeSwapFx,shakeBoard,showDieRoll};
+function cpScavengePicker(cards){
+  return new Promise(resolve=>{
+    const modal=document.getElementById('scav-modal'),grid=document.getElementById('scav-grid');
+    const close=id=>{modal.classList.remove('open');resolve(id);};
+    grid.innerHTML='';
+    for(const c of cards){const el=makeCardEl(c,{extraClass:'scav-card'});el.onclick=()=>close(c.id);grid.appendChild(el);}
+    document.getElementById('scav-cancel').onclick=()=>close(null);
+    modal.classList.add('open');
+  });
+}
+function cpAsk(seat,kind,data,local){
+  if(!cpHost()||seat===0)return local();
+  return new Promise(resolve=>{
+    const id=++cpPromptSequence;
+    cpPrompt={seat,id,kind,data,resolve};
+    cpRevision++;cpSnapshot();cpSend(seat,{kind:'prompt',id,prompt:kind,data});
+  });
+}
+function askHumanTradeModal(requester,giveCard,wantCard,seat=0){
+  return cpAsk(seat,'trade',{requester:{seat:requester.seat,name:requester.name},giveCard,wantCard},()=>cpLocalTradeModal(requester,giveCard,wantCard));
+}
+async function askHumanDiscard1Modal(player){
+  if(!cpHost()||player.seat===0)return cpLocalDiscard1Modal(player);
+  const id=await cpAsk(player.seat,'discard',{cards:player.hand},()=>cpLocalDiscard1Modal(player));
+  return player.hand.find(c=>c.id===id)||null;
+}
+function waitModal(title,imgKey,desc){
+  return cpAsk(G.turnSeat,'event',{title,imgKey,desc},()=>cpLocalEventModal(title,imgKey,desc));
+}
+async function cpShowPrompt(x){
+  if(cpGuestPrompt===x.id){
+    if(cpGuestAnswer?.id===x.id)cpSend(0,{kind:'answer',id:x.id,value:cpGuestAnswer.value});
+    return;
+  }
+  cpGuestPrompt=x.id;cpGuestAnswer=null;cpPendingInput=false;
+  const d=x.data||{};let value=null;
+  if(x.prompt==='trade')value=await cpLocalTradeModal(d.requester,d.giveCard,d.wantCard);
+  else if(x.prompt==='discard')value=(await cpLocalDiscard1Modal({hand:d.cards}))?.id??null;
+  else if(x.prompt==='scavenge')value=await cpScavengePicker(d.cards);
+  else if(x.prompt==='event'){await cpLocalEventModal(d.title,d.imgKey,d.desc);value=true;}
+  else return;
+  cpGuestAnswer={id:x.id,value};cpSend(0,{kind:'answer',id:x.id,value});
+}
+function cpAcceptPrompt(from,x){
+  const p=cpPrompt;if(!p||from!==p.seat||x.id!==p.id)return;
+  const v=x.value;
+  if(p.kind==='trade'&&typeof v!=='boolean'||p.kind==='event'&&v!==true||
+     p.kind==='discard'&&!p.data.cards.some(c=>c.id===v)||
+     p.kind==='scavenge'&&v!==null&&!p.data.cards.some(c=>c.id===v))return;
+  cpPrompt=null;p.resolve(v);cpSyncSoon();
+}
+async function cpExecute(action,args){
+  const p=G?.players[G.turnSeat];
+  if(!p?.isHuman||busy||G.over)return;
+  const selected=p.hand.find(c=>c.id===selectedCardId);
+  // The caller must be the authenticated current human seat; validate each
+  // intent against the same predicates as the original visible controls.
+  switch(action){
+    case 'card': if(p.hand.some(c=>c.id===args[0]))onCardClick(args[0]);break;
+    case 'discard': if(selected&&!G.discardedThisTurn&&G.phase<=3&&!G.tradeMode)doDiscardDraw();break;
+    case 'tradeMode': if(selected&&!G.tradedThisTurn&&G.phase<=3&&G.discardedThisTurn)toggleTradeMode();break;
+    case 'trade': if(Number.isInteger(args[0])&&G.tradeMode&&G.phase<=3)await cpTrade(args[0],args[1]);break;
+    case 'instant': if(selected&&selected.id===args[0]&&['draw2','missing','scavenge'].includes(selected.kind))await playInstantCard(selected);break;
+    case 'wall': if(Number.isInteger(args[0])&&args[0]>=0&&args[0]<6)onWallClick(args[0]);break;
+    case 'monster': if(G.monsters.some(m=>m.id===args[0]))onMonsterClick(args[0]);break;
+    case 'end': await endHumanTurn();break;
+  }
+}
+async function cpRunAction(action,args){
+  if(cpActionLock)return;
+  cpActionLock=true;
+  try{await cpExecute(action,args);}catch(e){console.error(e);if(cpMatch)cpPost('ERROR',{matchId:cpMatch.matchId,message:String(e.message||e)});}
+  finally{cpActionLock=false;if(G)renderAll();cpSyncSoon();}
+}
+function cpInput(action,...args){
+  if(!cpCanAct())return;
+  if(cpGuest()){
+    cpPendingInput=true;renderButtons();
+    cpSend(0,{kind:'intent',action,args,seq:++cpSequence,turn:G.turnCount,rev:cpSeenRevision});
+    return;
+  }
+  void cpRunAction(action,args);
+}
+function cpOnState(x){
+  if(!Number.isInteger(x.rev)||x.rev<cpSeenRevision||!x.state||!Array.isArray(x.state.players)||x.state.players.length!==cpMatch.players.length)return;
+  cpSeenRevision=x.rev;cpLastStateAt=Date.now();cpPendingInput=false;busy=!!x.busy;
+  G={...x.state,players:x.state.players.map(p=>({...p,...cpIdentity(p.seat)}))};
+  selectedCardId=x.sel;niceShotCardId=x.nice;brickMortarFirstId=x.brick;cpOutcome=x.outcome||null;
+  setLog(String(x.log||''));renderAll();
+  if(G.over){if(!document.getElementById('end-modal').classList.contains('open'))showEndModal();else cpFinish();}
+}
+function cpReceive(from,x){
+  if(!x||typeof x!=='object')return;
+  if(cpHost()){
+    if(!cpPeers().includes(from))return;
+    if(x.kind==='sync'){cpSnapshot(from);if(cpPrompt?.seat===from)cpSend(from,{kind:'prompt',id:cpPrompt.id,prompt:cpPrompt.kind,data:cpPrompt.data});return;}
+    if(x.kind==='answer'){cpAcceptPrompt(from,x);return;}
+    if(x.kind==='intent'){
+      if(!Number.isInteger(x.seq)||x.seq<=(cpLastInputs.get(from)||0))return;
+      if(!G||G.over||busy||cpActionLock||G.turnSeat!==from||G.turnCount!==x.turn||x.rev!==cpRevision||!Array.isArray(x.args)){
+        cpSnapshot(from);return;
+      }
+      cpLastInputs.set(from,x.seq);
+      void cpRunAction(x.action,x.args);
+    }
+  }else if(cpGuest()&&from===0){
+    if(x.kind==='state')cpOnState(x);
+    else if(x.kind==='fx'&&G&&Object.hasOwn(cpFX,x.name)&&Array.isArray(x.args))cpFX[x.name](...x.args);
+    else if(x.kind==='prompt')void cpShowPrompt(x);
+  }
+}
+function cpFinish(){
+  if(!cpMatch||!G?.over)return;
+  if(!cpGuest()&&!cpOutcome){
+    cpOutcome={matchId:cpMatch.matchId,gameId:CP_GAME,gameVersion:CP_VERSION,status:'completed',durationMs:Math.max(0,Date.now()-cpStartedAt),endedAt:new Date().toISOString(),result:{outcome:G.won?'win':'lose',score:G.towers.filter(Boolean).length}};
+    cpSyncSoon();
+  }
+  if(cpOutcome&&!cpSaved){document.getElementById('end-restart').disabled=true;cpPost('RESULT',cpOutcome);}
+}
+function cpRematch(){
+  if(!cpSaved){if(!document.getElementById('end-restart').disabled)cpFinish();return;}
+  cpPost(cpMatch.mode==='multiplayer'?'EXIT':'REMATCH',{matchId:cpMatch.matchId,gameId:CP_GAME});
+}
+function cpValidStart(p){
+  return p&&p.gameId===CP_GAME&&p.gameVersion===CP_VERSION&&typeof p.matchId==='string'&&['play','multiplayer'].includes(p.mode)&&
+    Array.isArray(p.players)&&p.players.length>=2&&p.players.length<=6&&p.players.every((x,i)=>x?.seat===i&&['human','ai'].includes(x.type))&&
+    p.players[0].type==='human'&&(p.mode==='play'?p.players.filter(x=>x.type==='human').length===1:
+      p.network?.version===1&&p.network.hostSeat===0&&Number.isInteger(p.network.seat)&&p.players[p.network.seat]?.type==='human'&&p.players.filter(x=>x.type==='human').length>=2&&p.players.filter(x=>x.type==='human').length<=4);
+}
+function cpStart(p){
+  if(cpMatch||!cpValidStart(p))return;
+  clearTimeout(cpReadyTimer);
+  cpMatch=p;cpStartedAt=Date.now();
+  config.playerCount=p.players.length;config.mode=p.options?.ruleMode==='standard'?'standard':'coop';config.difficulty=p.options?.difficulty==='hard'?'hard':'normal';
+  // Same rules and assets; managed settings are selected before START.
+  for(const [id,key] of [['opt-players','playerCount'],['opt-mode','mode'],['opt-ai','aiLevel'],['opt-diff','difficulty']]){
+    document.querySelectorAll('#'+id+' .pill-opt').forEach(b=>{b.disabled=true;b.classList.toggle('active',b.dataset.v===String(config[key]));});
+  }
+  document.getElementById('opt-players').closest('.modal-row').querySelector('span').textContent='참가 인원 (사람 + AI)';
+  document.getElementById('opt-ai').closest('.modal-row').hidden=true;
+  document.getElementById('btn-restart').hidden=true;
+  document.getElementById('end-restart').disabled=true;
+  if(cpGuest()){G=null;cpPendingInput=true;for(const id of ['hud-seats','hand-row','board-overlay'])document.getElementById(id).innerHTML='';for(const id of ['act-left','act-center','act-right'])document.getElementById(id).disabled=true;applyBg();document.getElementById('board-img').src=ASSETS.board;document.getElementById('monster-deck-img').src=ASSETS.back_monster;setLog('방장과 동기화 중…');cpSend(0,{kind:'sync'});}
+  else initGame();
+}
+function cpBoot(){
+  if(window.parent===window){initGame();return;}
+  window.addEventListener('message',e=>{
+    if(e.source!==window.parent||e.origin!==location.origin||e.data?.protocolVersion!==1)return;
+    const {type,payload:p}=e.data;
+    if(type==='START'){cpStart(p);return;}
+    if(!cpMatch||p?.matchId!==cpMatch.matchId)return;
+    if(type==='NET_RECEIVE')cpReceive(p.from,p.data);
+    if(type==='NET_STATUS'&&cpGuest()&&p.online)cpSend(0,{kind:'sync'});
+    if(type==='NET_ERROR'){if(cpGuest()){cpPendingInput=false;if(G)renderButtons();setLog('연결을 확인하는 중…');}if(cpOutcome&&!cpSaved){const b=document.getElementById('end-restart');b.disabled=false;b.textContent='기록 저장 재시도';}}
+    if(type==='ACK'&&cpOutcome){cpSaved=true;const b=document.getElementById('end-restart');b.disabled=false;b.textContent=cpMatch.mode==='multiplayer'?'나가기':'다시 플레이';}
+  });
+  cpPost('READY',{gameId:CP_GAME,gameVersion:CP_VERSION,networkVersion:1});
+  // Only unmanaged embedding may fall back; normal direct play is immediate.
+  cpReadyTimer=setTimeout(()=>{if(!cpMatch&&!G)initGame();},2500);
+  setInterval(()=>{if(cpGuest()&&(!G||(!G.over&&Date.now()-cpLastStateAt>5000)))cpSend(0,{kind:'sync'});},1500);
+}
+
+cpBoot();
 </script>
 
 <!-- BAS2 standalone audio-only bridge; original game source unchanged. -->

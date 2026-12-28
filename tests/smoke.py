@@ -63,6 +63,120 @@ def list_games(only: str | None) -> list[Path]:
     return games
 
 
+def check_native_host(browser, base, gdir, meta):
+    """Exercise the delivered native source, not a synthetic auto engine.
+    Completion scenarios arrange an end condition and call its native check.
+    """
+    gid,ver=meta['id'],meta['version']
+    errors=[]
+    if meta['modes']!=['coop','multiplayer'] or meta['leaguePlayers'] or meta.get('networkVariant')!='coop' or meta.get('networkVersion')!=1 or 'caseVersion' in meta:
+        return [f'{gid}: invalid native-host declarations']
+    def page(vw=1000,vh=844):
+        p=browser.new_page(viewport={'width':vw,'height':vh})
+        p.on('pageerror',lambda e:errors.append(f'{gid}: {e}'))
+        return p
+    roster=[{'seat':0,'type':'human','profile':{'name':'방장 테스트','portrait':None}},
+            {'seat':1,'type':'human','profile':{'name':'참가 테스트','portrait':None}}]
+    def open_frames(p,n,players,mid,options=None):
+        p.goto(base+'/')
+        p.evaluate("""({gid,n})=>{
+          document.body.innerHTML='';window.framesNet=[];window.eventsNet=[];
+          window.addEventListener('message',e=>{
+            const from=framesNet.findIndex(f=>f.contentWindow===e.source);
+            if(from<0)return;
+            const m=e.data;eventsNet.push({from,type:m?.type,payload:m?.payload});
+            if(m?.type==='NET_SEND'&&framesNet[m.payload.to]){
+              framesNet[m.payload.to].contentWindow.postMessage({type:'NET_RECEIVE',protocolVersion:1,payload:{matchId:m.payload.matchId,from,data:m.payload.data}},location.origin);
+            }
+          });
+          for(let i=0;i<n;i++){
+            const f=document.createElement('iframe');f.id='native-'+i;f.allow='autoplay; fullscreen';f.src='/'+gid+'/index.html';
+            f.style.cssText='position:absolute;top:0;left:'+(i*100/n)+'%;width:'+(100/n)+'%;height:100vh;border:0';framesNet.push(f);document.body.append(f);
+          }
+        }""",{'gid':gid,'n':n})
+        p.wait_for_function("n=>eventsNet.filter(x=>x.type==='READY'&&x.payload.networkVersion===1).length>=n",arg=n)
+        p.evaluate("""({gid,ver,players,mid,n,options})=>framesNet.forEach((f,i)=>f.contentWindow.postMessage({type:'START',protocolVersion:1,payload:{
+          gameId:gid,gameVersion:ver,matchId:mid,seed:11,mode:n===1?'play':'multiplayer',options,players,
+          ...(n===1?{rematchAllowed:true}:{network:{version:1,seat:i,hostSeat:0}})
+        }},location.origin))""",{'gid':gid,'ver':ver,'players':players,'mid':mid,'n':n,'options':options or {'ruleMode':'coop','difficulty':'normal'}})
+        fs=[p.locator('#native-'+str(i)).element_handle().content_frame() for i in range(n)]
+        for f in fs:f.locator('#hand-row > *').first.wait_for(timeout=15000)
+        return fs
+    for label,(vw,vh) in VIEWPORTS:
+        p=page(vw,vh)
+        try:
+            p.goto(base+'/'+gid+'/index.html')
+            p.locator('#hand-row > *').first.wait_for()
+            assert p.evaluate('document.body.scrollWidth<=innerWidth+1')
+            media=p.locator('audio[data-bas2-local-bgm]')
+            p.wait_for_function("document.querySelector('audio[data-bas2-local-bgm]').readyState>=1",timeout=10000)
+            assert media.evaluate('a=>a.loop&&Number.isFinite(a.duration)&&a.duration>0')
+            p.locator('body').click(position={'x':1,'y':1})
+            p.wait_for_function("()=>{const a=document.querySelector('audio[data-bas2-local-bgm]');return !a.paused&&a.currentTime>0}",timeout=10000)
+        except Exception as e:errors.append(f'{gid} {label}: {e}')
+        finally:p.close()
+    p=page()
+    try:
+        players=[roster[0],{'seat':1,'type':'ai','character':{'id':'test-ai','name':'테스트 AI','skill':9,'lines':{'start':['검증 시작']}}}]
+        (f,)=open_frames(p,1,players,'native-local',{'ruleMode':'standard','difficulty':'hard'})
+        assert f.evaluate("G.players[0].name==='방장 테스트'&&G.players[1].name==='테스트 AI'&&cpTier(G.players[1])===3&&config.mode==='standard'&&config.difficulty==='hard'")
+        f.locator('#hand-row > *').first.click()
+        f.locator('#act-left:not([disabled])').click()
+        f.wait_for_function("G.discardedThisTurn===true")
+        # A controlled end-condition fixture exercises the original win check.
+        f.evaluate("()=>{G.monsterPile=[];G.monsters=[];checkEndGame();renderAll()}")
+        p.wait_for_function("eventsNet.some(x=>x.type==='RESULT'&&x.payload.result?.outcome==='win'&&x.payload.result.score===6)")
+        p.evaluate("framesNet[0].contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:'native-local'}},location.origin)")
+        f.locator('#end-restart:not([disabled])').click()
+        p.wait_for_function("eventsNet.some(x=>x.type==='REMATCH'&&x.payload.matchId==='native-local')")
+    except Exception as e:errors.append(f'{gid} managed local: {e}')
+    finally:p.close()
+    p=page()
+    try:
+        host,guest=open_frames(p,2,roster,'native-online')
+        assert host.evaluate('G.players[1].isHuman&&G.turnSeat===0')
+        assert guest.evaluate("G.players[1].name==='참가 테스트'&&G.castleDeck.every(x=>x===null)&&G.monsterPile.every(x=>x===null)&&cpSeat()===1")
+        # Reject a forged non-turn intent without poisoning the correct next seq.
+        before=host.evaluate('G.players[0].hand.map(c=>c.id)')
+        host.evaluate("()=>cpReceive(1,{kind:'intent',action:'end',args:[],seq:900,turn:G.turnCount,rev:cpRevision})")
+        assert host.evaluate('G.turnSeat')==0 and host.evaluate('G.players[0].hand.map(c=>c.id)')==before
+        # Arrange the next draw to be a regular monster. Actual turn transition
+        # still executes the original movement, spawn, hand refill and UI.
+        host.evaluate("()=>{config.speed='fast';const i=G.monsterPile.findIndex(x=>x.type==='monster');G.monsterPile.push(G.monsterPile.splice(i,1)[0])}")
+        host.locator('#act-right').click()
+        guest.wait_for_function("G.turnSeat===1&&cpCanAct()",timeout=15000)
+        guest.locator('#hand-row > *').first.click()
+        guest.locator('#act-left:not([disabled])').click()
+        guest.wait_for_function("G.discardedThisTurn&&cpCanAct()")
+        guest.locator('#hand-row > *').first.click()
+        guest.locator('#act-left:not([disabled])').click()
+        guest.wait_for_function("G.tradeMode&&cpCanAct()")
+        guest.locator('.seat[data-seat="0"]').click()
+        guest.locator('#tp-grid > *').first.click()
+        host.locator('#trade-req-modal.open #tr-accept').click(timeout=10000)
+        guest.wait_for_function("G.tradedThisTurn&&cpCanAct()",timeout=10000)
+        assert host.evaluate('G.players.map(p=>p.hand.map(c=>c.id))')==guest.evaluate('G.players.map(p=>p.hand.map(c=>c.id))')
+        # A real remote modal and both players' native discard selection.
+        host.evaluate("()=>{let i=G.monsterPile.findIndex(x=>x.type==='monster');G.monsterPile.push(G.monsterPile.splice(i,1)[0]);i=G.monsterPile.findIndex(x=>x.sub==='discard1');G.monsterPile.push(G.monsterPile.splice(i,1)[0])}")
+        guest.locator('#act-right').click()
+        guest.locator('#event-modal.open #ev-ok').click(timeout=15000)
+        host.locator('#discard1-modal.open #d1-grid > *').first.click(timeout=10000)
+        guest.locator('#discard1-modal.open #d1-grid > *').first.click(timeout=10000)
+        host.wait_for_function("G.turnSeat===0&&cpCanAct()",timeout=15000)
+        # Reconnect sync request returns the same authoritative public view.
+        guest.evaluate("()=>cpSend(0,{kind:'sync'})")
+        guest.wait_for_function("G.turnSeat===0")
+        assert host.evaluate('G.players.map(p=>p.hand.map(c=>c.id))')==guest.evaluate('G.players.map(p=>p.hand.map(c=>c.id))')
+        host.evaluate("()=>{G.towers.fill(false);checkEndGame();renderAll()}")
+        p.wait_for_function("new Set(eventsNet.filter(x=>x.type==='RESULT'&&x.payload.result?.outcome==='lose').map(x=>x.from)).size===2")
+        results=p.evaluate("eventsNet.filter(x=>x.type==='RESULT').map(x=>x.payload)")
+        assert results[0]==results[-1] and results[0]['result']=={'outcome':'lose','score':0}
+        assert p.evaluate("eventsNet.filter(x=>x.type==='NET_SEND'&&x.payload.data.kind==='state').every(x=>JSON.stringify(x.payload).length<65536&&!JSON.stringify(x.payload).includes('data:image/'))")
+    except Exception as e:errors.append(f'{gid} managed multiplayer: {e}')
+    finally:p.close()
+    return errors
+
+
 def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
     gid = gdir.name
     meta = json.loads((gdir / 'game.json').read_text())
@@ -78,6 +192,9 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             sd = img_dims(gdir / meta['spine'])
             if sd != (256, 1024):
                 errors.append(f'{gid}: spine dims {sd} != (256, 1024)')
+
+    if meta.get("integration")=="native-host":
+        return errors + check_native_host(browser,base,gdir,meta)
 
     # Explicit local-only migration: check actual standalone play, never send fake START.
     if meta.get('launchMode') == 'standalone':
