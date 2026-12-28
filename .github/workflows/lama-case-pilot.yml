@@ -1,0 +1,34 @@
+name: LAMA CASE pilot verification
+on:
+  push:
+    branches: [case-pilot-lama-20261228]
+permissions:
+  contents: read
+jobs:
+  case-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: darkru2004/BAS2
+          ref: c897f38007c99bcf629884c7c18054ab1494c5d3
+          path: _bas2-verifier
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: node _bas2-verifier/case/tools/verify-game.mjs lama
+      - run: python _bas2-verifier/case/tools/browser-check.py lama "$RUNNER_TEMP/lama-case-report.json"
+      - run: node _bas2-verifier/case/tools/verify-game.mjs lama "$RUNNER_TEMP/lama-case-report.json"
+      - run: python tests/smoke.py --game lama
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lama-case-report
+          path: ${{ runner.temp }}/lama-case-report.json
