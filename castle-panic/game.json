@@ -1,0 +1,33 @@
+{
+  "id": "castle-panic",
+  "nameKo": "캐슬 패닉",
+  "nameEn": "Castle Panic",
+  "version": "1.0.0",
+  "uiRevision": 2,
+  "entry": "index.html",
+  "players": {
+    "min": 2,
+    "max": 6
+  },
+  "supportedPlayers": [
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "leaguePlayers": [],
+  "modes": [
+    "standalone"
+  ],
+  "protocolVersion": 1,
+  "onlineBots": false,
+  "cover": "cover.png",
+  "spine": "spine.png",
+  "bgm": "bgm.ogg",
+  "launchMode": "standalone",
+  "localModes": [
+    "competitive",
+    "coop"
+  ]
+}

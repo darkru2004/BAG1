@@ -79,6 +79,42 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             if sd != (256, 1024):
                 errors.append(f'{gid}: spine dims {sd} != (256, 1024)')
 
+    # Explicit local-only migration: check actual standalone play, never send fake START.
+    if meta.get('launchMode') == 'standalone':
+        if meta.get('modes') != ['standalone'] or meta.get('leaguePlayers') != [] or meta.get('onlineBots') is not False or 'networkVersion' in meta or 'caseVersion' in meta:
+            return errors + [f'{gid}: local-only metadata falsely declares managed mode']
+        for label, (vw, vh) in VIEWPORTS:
+            p = browser.new_page(viewport={'width': vw, 'height': vh})
+            p.on('pageerror', lambda e, lb=label: errors.append(f'{gid} {lb} pageerror: {e}'))
+            try:
+                p.goto(base + '/')
+                p.evaluate("""(gid) => {
+                  window.msgs=[];window.addEventListener('message', e=>msgs.push(e.data));
+                  const f=document.createElement('iframe');f.id='local';f.src='/'+gid+'/index.html';
+                  f.allow='autoplay; fullscreen';f.style.cssText='position:fixed;inset:0;width:100vw;height:100vh;border:0';document.body.append(f);
+                }""", gid)
+                frame=p.frame_locator('#local')
+                frame.locator('body').wait_for()
+                p.wait_for_function("() => document.querySelector('#local')?.contentDocument?.readyState==='complete'")
+                body=frame.locator('body')
+                if not body.evaluate("(b)=>b.innerText.trim().length>0"):
+                    errors.append(f'{gid} {label}: empty local game')
+                if not body.evaluate("(b)=>b.scrollWidth<=innerWidth+1"):
+                    errors.append(f'{gid} {label}: horizontal overflow')
+                if meta.get('bgm'):
+                    media=frame.locator('audio[data-bas2-local-bgm]')
+                    assert media.count()==1, 'missing actual local BGM'
+                    p.wait_for_function("() => document.querySelector('#local').contentDocument.querySelector('audio[data-bas2-local-bgm]').readyState>=1", timeout=10000)
+                    assert media.evaluate("a=>a.loop&&Number.isFinite(a.duration)&&a.duration>0"), 'invalid BGM'
+                    body.click(position={'x': 1,'y': 1})
+                    p.wait_for_function("() => {const a=document.querySelector('#local').contentDocument.querySelector('audio[data-bas2-local-bgm]');return !a.paused&&a.currentTime>0}",timeout=10000)
+                assert not p.evaluate("() => msgs.some(m=>['READY','RESULT','NET_SEND'].includes(m?.type))"), 'unexpected managed protocol'
+            except Exception as e:
+                errors.append(f'{gid} {label}: {e}')
+            finally:
+                p.close()
+        return errors
+
     # 1. Auto league match check (first size in --compat, all sizes in --full)
     sizes = meta.get('leaguePlayers') or [meta['players']['min']]
     if not full:
