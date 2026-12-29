@@ -22,6 +22,19 @@ ROOT = Path(__file__).resolve().parent.parent
 VIEWPORTS = [('m390', (390, 844)), ('t750', (750, 1200)), ('t1200', (1200, 750))]
 DIALOGUE_GAMES = {'jaipur', 'cartographers', 'patchwork'}
 DIALOGUE_LINES = {k: [f'검증-{k}-대사'] for k in ('start','good','bad','block','overtaken','assist','win','lose','draw')}
+DIALOGUE_ACTORS = [('rapi','라피'),('fern','페른'),('hange','한지 조에'),('char','샤아 아즈나블'),('anis','아니스')]
+
+def central_line_visible(locator, ids):
+    # Validate displayed text against the actual platform-owned speaker/event pool.
+    # The old START.lines fixture stays deliberately bogus so it cannot pass by accident.
+    return locator.evaluate_all('''(els, ids) => els.some(el => {
+      const d=window.__BA_DIALOGUE_DATA__, event=el.dataset.baDialogue;
+      return ids.some(id=>{const c=d.characters[id];if(!c)return false;
+        const pack=d.events[event]?.lines?.[id]||[], tweak=c.gameLines[event]||c.gameLines[d.gameId+'.'+event]||[], base=c.lines[event]||[];
+        const pool=pack.length?pack:tweak.length?tweak:base;
+        return pool.some(line=>el.textContent===c.name+': '+line);
+      });
+    })''', ids)
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -370,8 +383,10 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             {'seat': i, 'type': 'ai', 'character': {'id': f'c{i}', 'name': f'AI{i}', 'skill': 6, 'traits': {'aggression': 5, 'risk': 5, 'patience': 5, 'bluff': 5}}} for i in range(1, n)
         ]
         if gid in DIALOGUE_GAMES:
-            for bot in players[1:]:
-                bot['character']['lines'] = DIALOGUE_LINES
+            for i, bot in enumerate(players[1:]):
+                cid, cname = DIALOGUE_ACTORS[i % len(DIALOGUE_ACTORS)]
+                bot['character'].update(id=cid, name=cname, lines=DIALOGUE_LINES)
+            dialogue_ids = [b['character']['id'] for b in players[1:]]
         payload = {'matchId': f'vp-{gid}-{label}', 'gameId': gid, 'gameVersion': ver, 'mode': 'play', 'seed': 42, 'players': players, 'options': {'mapId': 'A'}}
         if gid == 'jaipur' and label == 'm390':
             payload.update(rematchAllowed=True, exitAllowed=True)
@@ -385,7 +400,7 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             start_line = frame.locator('[data-ba-dialogue="start"]')
             try:
                 start_line.wait_for(timeout=3000)
-                if '검증-start-대사' not in start_line.inner_text():
+                if not central_line_visible(start_line, dialogue_ids):
                     errors.append(f'{gid} {label}: character start line not used')
             except Exception as exc:
                 errors.append(f'{gid} {label}: missing start dialogue ({exc})')
@@ -404,7 +419,7 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             }""")
             if not placed:
                 errors.append(f'{gid}: no legal dialogue test placement')
-            elif not any('검증-' in x and 'start' not in x for x in frame.locator('[data-ba-dialogue]').all_text_contents()):
+            elif not central_line_visible(frame.locator('[data-ba-dialogue]:not([data-ba-dialogue="start"])'), dialogue_ids):
                 errors.append(f'{gid}: real placement did not display character reaction')
         if gid == 'patchwork' and label == 'm390':
             # Real pass button interaction, after the initial AI turn if any.
@@ -413,7 +428,7 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
                 frame.locator('#btn-pass').click(timeout=8000)
                 reaction = frame.locator('[data-ba-dialogue]:not([data-ba-dialogue="start"])')
                 reaction.wait_for(timeout=4000)
-                if '검증-' not in reaction.inner_text():
+                if not central_line_visible(reaction, dialogue_ids):
                     errors.append(f'{gid}: real turn used no character line')
             except Exception as exc:
                 errors.append(f'{gid}: real turn dialogue failed ({exc})')
@@ -429,7 +444,7 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             try:
                 reaction=frame.locator('[data-ba-dialogue]:not([data-ba-dialogue="start"])')
                 reaction.wait_for(timeout=4000)
-                if '검증-' not in reaction.inner_text(): errors.append(f'{gid}: no character line on real turn')
+                if not central_line_visible(reaction, dialogue_ids): errors.append(f'{gid}: no character line on real turn')
             except Exception as exc:
                 errors.append(f'{gid}: real turn dialogue failed ({exc})')
             # Finish a real seeded match via the unchanged rules/AI engine.
@@ -446,8 +461,8 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             assert phase == 'match_end'
             p.wait_for_function("() => msgs.some(m=>m?.type==='RESULT')")
             frame.locator('#roundOverlay.show').wait_for()
-            result_lines = frame.locator('[data-ba-dialogue-result] [data-ba-dialogue]').all_text_contents()
-            if not any('검증-win-대사' in x or '검증-lose-대사' in x for x in result_lines):
+            result_lines = frame.locator('[data-ba-dialogue-result] [data-ba-dialogue]')
+            if not central_line_visible(result_lines, dialogue_ids):
                 errors.append(f'{gid}: result character dialogue missing')
             assert frame.locator('#btnNextRound').is_disabled(), 'rematch allowed before ACK'
             p.evaluate("id => document.querySelector('#g').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}}, location.origin)", payload['matchId'])
