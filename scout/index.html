@@ -2218,6 +2218,7 @@ function s2PaintSelf(el,raw,active){
       round: state.round || 1,
       totalRounds: state.totalRounds || 4,
       playerCount: state.playerCount || state.players.length,
+      turnOrder: Array.isArray(state.turnOrder) ? state.turnOrder.slice() : state.players.map((_, i) => i),
       turnSeat: state.turnSeat || 0,
       roundOver: !!state.roundOver,
       matchOver: !!state.matchOver,
@@ -2991,14 +2992,22 @@ function s2PaintSelf(el,raw,active){
     clearTimeout(aiTimer);
     if (!isAutoMode) sfx.unlock();
     netFinishSent = false;
+    const nInit = players.length;
+    const turnOrder = Array.from({ length: nInit }, (_, i) => i);
+    for (let i = turnOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(BA_SessionEngine.rng.next() * (i + 1));
+      [turnOrder[i], turnOrder[j]] = [turnOrder[j], turnOrder[i]];
+    }
     state = {
       revision: 1,
-      playerCount: players.length,
+      playerCount: nInit,
       diff,
-      totalRounds: players.length,
+      totalRounds: nInit,
       round: 1,
-      startSeat: Math.floor(BA_SessionEngine.rng.next() * players.length),
-      turnSeat: 0,
+      turnOrder,
+      startOrderIdx: 0,
+      startSeat: turnOrder[0],
+      turnSeat: turnOrder[0],
       players,
       reserve2pDeck: [],
       activeSet: null, // { ownerSeat, cards: [...], info }
@@ -3124,7 +3133,13 @@ function s2PaintSelf(el,raw,active){
 
   function advanceTurn(nextSeat) {
     const n = state.playerCount;
-    const target = nextSeat !== undefined ? nextSeat : (state.turnSeat + 1) % n;
+    const order = Array.isArray(state.turnOrder) && state.turnOrder.length === n
+      ? state.turnOrder
+      : Array.from({ length: n }, (_, i) => i);
+    const curIdx = order.indexOf(state.turnSeat);
+    const target = nextSeat !== undefined
+      ? nextSeat
+      : (curIdx >= 0 ? order[(curIdx + 1) % n] : (state.turnSeat + 1) % n);
     state.turnSeat = target;
     state.revision = (state.revision || 0) + 1;
     // Check if turn returned to activeSet owner (everyone else scouted!)
@@ -4004,7 +4019,11 @@ function s2PaintSelf(el,raw,active){
       return;
     } else {
       state.round += 1;
-      state.startSeat = (state.startSeat + 1) % state.playerCount;
+      const _sOrder = Array.isArray(state.turnOrder) && state.turnOrder.length === state.playerCount
+        ? state.turnOrder
+        : Array.from({ length: state.playerCount }, (_, i) => i);
+      state.startOrderIdx = ((Number.isInteger(state.startOrderIdx) ? state.startOrderIdx : Math.max(0, _sOrder.indexOf(state.startSeat))) + 1) % _sOrder.length;
+      state.startSeat = _sOrder[state.startOrderIdx];
       startRound();
     }
   });
@@ -4268,7 +4287,11 @@ function s2PaintSelf(el,raw,active){
         guard += 1;
         if (state.roundOver) {
           state.round += 1;
-          state.startSeat = (state.startSeat + 1) % state.playerCount;
+          const _aOrder = Array.isArray(state.turnOrder) && state.turnOrder.length === state.playerCount
+            ? state.turnOrder
+            : Array.from({ length: state.playerCount }, (_, i) => i);
+          state.startOrderIdx = ((Number.isInteger(state.startOrderIdx) ? state.startOrderIdx : Math.max(0, _aOrder.indexOf(state.startSeat))) + 1) % _aOrder.length;
+          state.startSeat = _aOrder[state.startOrderIdx];
           startRound();
           continue;
         }

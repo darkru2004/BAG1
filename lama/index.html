@@ -412,7 +412,7 @@ html, body {
 </head>
 <body>
 <div id="game"></div>
-<script type="application/json" id="ba-case-manifest">{"id":"lama","nameKo":"라마","nameEn":"L.A.M.A.","version":"2.0.0","caseVersion":"0.1.0","uiRevision":11,"entry":"index.html","players":{"min":2,"max":6},"supportedPlayers":[2,3,4,5,6],"leaguePlayers":[2,3,4,5,6],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"lama","nameKo":"라마","nameEn":"L.A.M.A.","version":"2.0.0","caseVersion":"0.1.0","uiRevision":12,"entry":"index.html","players":{"min":2,"max":6},"supportedPlayers":[2,3,4,5,6],"leaguePlayers":[2,3,4,5,6],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.0 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -2595,6 +2595,21 @@ function trialUtility(ts, i) {
   const w = ts.points.map(x => Math.exp(-(x - best) / horizon));
   return (100 * w[i]) / w.reduce((a, b) => a + b, 0);
 }
+function nextTurnInOrder(s, cur) {
+  const order = Array.isArray(s.turnOrder) && s.turnOrder.length === s.n
+    ? s.turnOrder
+    : Array.from({ length: s.n }, (_, i) => i);
+  const startIdx = order.indexOf(cur);
+  if (startIdx >= 0) {
+    for (let k = 1; k <= order.length; k++) {
+      const cand = order[(startIdx + k) % order.length];
+      if (!s.out[cand]) return cand;
+    }
+  }
+  let t = cur;
+  do { t = (t + 1) % s.n; } while (s.out[t]);
+  return t;
+}
 function trialApply(ts, m) {
   if (m.type === 'play') {
     const i = ts.turn;
@@ -2608,7 +2623,7 @@ function trialApply(ts, m) {
     ts.out[ts.turn] = true;
     if (liveCount(ts) === 0) { settleRound(ts, -1); return; }
   }
-  do { ts.turn = (ts.turn + 1) % ts.n; } while (ts.out[ts.turn]);
+  ts.turn = nextTurnInOrder(ts, ts.turn);
 }
 
 const engine = {
@@ -2618,10 +2633,15 @@ const engine = {
     const numericSeed = Math.abs(Math.floor(Number(seed) || 1234567)) >>> 0;
     const s = {
       n, round: 0, points: Array(n).fill(0), hands: [], discard: [], deck: [],
-      out: Array(n).fill(false), turn: 0, lastPlay: 0, phase: 'play',
+      out: Array(n).fill(false), turnOrder: Array.from({ length: n }, (_, i) => i),
+      turn: 0, lastPlay: 0, phase: 'play',
       settlement: null, last: null, rngState: numericSeed || 1, eventSeq: 0
     };
-    dealRound(s, rngInt(s, n));
+    const order = n >= 3
+      ? shuffleWithRng(Array.from({ length: n }, (_, i) => i), s)
+      : (rngInt(s, 2) === 0 ? [0, 1] : [1, 0]);
+    s.turnOrder = order;
+    dealRound(s, order[0]);
     return s;
   },
   actors(state) {
@@ -2632,7 +2652,9 @@ const engine = {
   view(state, seat) {
     const top = topCard(state);
     return {
-      n: state.n, round: state.round, phase: state.phase, turn: state.turn, lastPlay: state.lastPlay,
+      n: state.n, round: state.round, phase: state.phase, turn: state.turn,
+      turnOrder: Array.isArray(state.turnOrder) && state.turnOrder.length === state.n ? state.turnOrder.slice() : Array.from({ length: state.n }, (_, i) => i),
+      lastPlay: state.lastPlay,
       points: state.points.slice(), out: state.out.slice(),
       handCounts: state.hands.map(h => h.length),
       hand: seat >= 0 && seat < state.n ? state.hands[seat].slice().sort((a, b) => a - b) : [],
@@ -2680,7 +2702,7 @@ const engine = {
       s.eventSeq = (s.eventSeq || 0) + 1;
       if (liveCount(s) === 0) { settleRound(s, -1); return s; }
     }
-    do { s.turn = (s.turn + 1) % s.n; } while (s.out[s.turn]);
+    s.turn = nextTurnInOrder(s, s.turn);
     return s;
   },
   chooseAction(snapshot, { seat, character, skill, random, test }) {

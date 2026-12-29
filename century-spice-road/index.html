@@ -575,10 +575,16 @@ function newGame({
   const market = merchantDeck.splice(0, 6).map(card => ({ card, spices: emptySpices() }));
   const pointMarket = pointDeck.splice(0, 5);
 
+  const turnOrder = count >= 3
+    ? shuffle(Array.from({ length: count }, (_, i) => i), rng)
+    : (Math.floor(rng() * 2) === 0 ? [0, 1] : [1, 0]);
+  const startSeat = turnOrder[0];
+
   const seats = players.slice(0, count).map((p, i) => {
+    const pos = turnOrder.indexOf(i);
     const sp = emptySpices();
-    if (i === 0) sp.y = 3;
-    else if (i <= 2) sp.y = 4;
+    if (pos === 0) sp.y = 3;
+    else if (pos <= 2) sp.y = 4;
     else { sp.y = 3; sp.r = 1; }
     return {
       seat: i,
@@ -610,12 +616,14 @@ function newGame({
     pointMarket,
     goldCoins: count * 2,
     silverCoins: count * 2,
-    turn: 0,
+    turnOrder,
+    startSeat,
+    turn: startSeat,
     phase: 'action',
     endTriggered: false,
     winner: null,
     lastEvent: null,
-    log: [{ rev: 0, text: `${count}인 실크로드 교역 시작! (목표 점수 카드 ${targetPointCards(count)}장)` }]
+    log: [{ rev: 0, text: `${count}인 실크로드 교역 시작! (선: ${seats[startSeat].name}, 목표 점수 카드 ${targetPointCards(count)}장)` }]
   };
 }
 
@@ -632,8 +640,13 @@ function advanceAfterAction(s) {
     s.endTriggered = true;
     s.log.push({ rev: s.rev, text: `${p.name}: 목표 ${s.targetCards}장 달성! 이번 라운드로 종료합니다.` });
   }
-  const nextSeat = (s.turn + 1) % s.players.length;
-  if (nextSeat === 0) {
+  const order = Array.isArray(s.turnOrder) && s.turnOrder.length === s.players.length
+    ? s.turnOrder
+    : s.players.map((_, i) => i);
+  const curIdx = order.indexOf(s.turn);
+  const nextIdx = (curIdx >= 0 ? curIdx + 1 : s.turn + 1) % order.length;
+  const nextSeat = order[nextIdx];
+  if (nextIdx === 0) {
     if (s.endTriggered) {
       finishGame(s);
       return;
@@ -820,7 +833,9 @@ function result(s) {
 
 function viewFor(s, seat) {
   return {
-    rev: s.rev, round: s.round, targetCards: s.targetCards, turn: s.turn, phase: s.phase,
+    rev: s.rev, round: s.round, targetCards: s.targetCards, turn: s.turn, startSeat: s.startSeat ?? 0,
+    turnOrder: Array.isArray(s.turnOrder) ? s.turnOrder.slice() : s.players.map((_, i) => i),
+    phase: s.phase,
     endTriggered: s.endTriggered, goldCoins: s.goldCoins, silverCoins: s.silverCoins,
     pointDeckCount: s.pointDeck.length, merchantDeckCount: s.merchantDeck.length,
     pointMarket: s.pointMarket, market: s.market,

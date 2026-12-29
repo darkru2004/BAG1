@@ -9274,7 +9274,8 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     clearTimeout(aiTimer);
     rngSeed = Number.isInteger(seed) ? seed >>> 0 : (rngSeed + 7919) >>> 0;
     aiRng = makeRng(rngSeed + 99);
-    state = createSeven(rngSeed);
+    const firstRng = makeRng((rngSeed ^ 0x5f3759df) >>> 0);
+    state = createSeven(rngSeed, { first: Math.floor(firstRng.next() * 2) });
     if(isAutoMode){runAutoMatch();return;}
     aiExpr = 'neutral';
     selectedSlot = null;

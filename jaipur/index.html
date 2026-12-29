@@ -1655,7 +1655,7 @@ window.addEventListener("message", (ev) => {
 
       const seed = Number(p.seed) || (Date.now() ^ Math.floor(Math.random() * 1e9));
       rng = mulberry32(seed);
-      state = createRoundState(1, 0, [0, 0], rng);
+      state = createRoundState(1, Math.floor(rng() * 2), [0, 0], rng);
       clearSel(); render(viewFor(state, mySeat));
       if (isNet && baIsHost) broadcastSnapshots();
       else { saveActiveMatch(); afterChange(); }
@@ -1690,7 +1690,7 @@ window.addEventListener("message", (ev) => {
           }
         } else if (data.kind === "next_round" && state && state.phase === "round_end") {
           const w = state.roundSummary?.winner;
-          state = createRoundState(state.round + 1, w === -1 ? 0 : 1 - w, state.seals, rng);
+          state = createRoundState(state.round + 1, w === -1 ? Math.floor(rng() * 2) : 1 - w, state.seals, rng);
           clearSel(); render(viewFor(state, mySeat)); broadcastSnapshots();
         }
       } else {
@@ -2094,7 +2094,7 @@ document.getElementById("btnStartMatch").onclick = () => {
   document.getElementById("startOverlay").classList.remove("show");
   resetJaipurDialogue();
   playersMeta[1].skill = selectedSkill; rng = mulberry32(Date.now() ^ Math.floor(Math.random()*1e9));
-  state = createRoundState(1, 0, [0,0], rng); clearSel(); render(viewFor(state, mySeat)); afterChange();
+  state = createRoundState(1, Math.floor(rng() * 2), [0,0], rng); clearSel(); render(viewFor(state, mySeat)); afterChange();
 };
 document.getElementById("btnNextRound").onclick = () => {
   const phase = baIsOnline && !baIsHost ? baLatestRemoteView?.phase : isNetworkMode ? netAdapter?.view?.phase : state?.phase;
@@ -2110,7 +2110,7 @@ document.getElementById("btnNextRound").onclick = () => {
   if (isNetworkMode || !phase) return;
   if (baIsOnline) {
     if (baIsHost && state && state.phase === "round_end") {
-      state = createRoundState(state.round+1, state.roundSummary.winner===-1?0:1-state.roundSummary.winner, state.seals, rng);
+      state = createRoundState(state.round+1, state.roundSummary.winner===-1?Math.floor(rng()*2):1-state.roundSummary.winner, state.seals, rng);
       clearSel(); render(viewFor(state, mySeat)); broadcastSnapshots();
     } else if (!baIsHost && baLatestRemoteView && baLatestRemoteView.phase === "round_end") {
       netSend(baHostSeat, { kind: "next_round" });
@@ -2118,7 +2118,7 @@ document.getElementById("btnNextRound").onclick = () => {
     return;
   }
   if (state.phase === "match_end") { clearActiveMatch(); if (!baManagedGame()) document.getElementById("startOverlay").classList.add("show"); return; }
-  state = createRoundState(state.round+1, state.roundSummary.winner===-1?0:1-state.roundSummary.winner, state.seals, rng);
+  state = createRoundState(state.round+1, state.roundSummary.winner===-1?Math.floor(rng()*2):1-state.roundSummary.winner, state.seals, rng);
   clearSel(); render(viewFor(state, mySeat)); saveActiveMatch(); afterChange();
 };
 
@@ -2151,7 +2151,7 @@ window.BAStandaloneNetwork = {
     document.getElementById("statusLine").textContent = "아카이브 경기 연결 중…";
     return;
   }
-  state = createRoundState(1, 0, [0,0], rng);
+  state = createRoundState(1, Math.floor(rng() * 2), [0,0], rng);
   render(viewFor(state, mySeat));
   document.getElementById("startOverlay").classList.add("show");
 })();

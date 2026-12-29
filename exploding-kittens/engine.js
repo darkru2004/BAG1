@@ -66,6 +66,16 @@ export function createRng(seed = 1) {
 export const P = (s, seat) => s.players[seat];
 export const aliveSeats = s => s.players.map((p, i) => (p.alive ? i : -1)).filter(i => i >= 0);
 export const nextAlive = (s, seat) => {
+  const order = Array.isArray(s.turnOrder) && s.turnOrder.length === s.n
+    ? s.turnOrder
+    : Array.from({ length: s.n }, (_, i) => i);
+  const startIdx = order.indexOf(seat);
+  if (startIdx >= 0) {
+    for (let step = 1; step <= order.length; step++) {
+      const cand = order[(startIdx + step) % order.length];
+      if (s.players[cand].alive) return cand;
+    }
+  }
   let cur = seat;
   do cur = (cur + 1) % s.n; while (!s.players[cur].alive);
   return cur;
@@ -100,10 +110,14 @@ export function newGame({ players, rng }) {
   other.push(...def.splice(0, 2), ...bombs.splice(0, n - 1));
   const removed = [...def, ...bombs];
 
+  const turnOrder = n >= 3
+    ? rng.shuffle(Array.from({ length: n }, (_, i) => i))
+    : (rng.int(2) === 0 ? [0, 1] : [1, 0]);
   const hs = players.findIndex(p => p.type === 'human' || p.human);
   const s = {
     v: 1,
     n,
+    turnOrder,
     humanSeat: hs,
     players: ps,
     deck: rng.shuffle(other),
@@ -111,7 +125,7 @@ export function newGame({ players, rng }) {
     removed,
     pending: null,
     phase: 'turn',
-    current: rng.int(n),
+    current: turnOrder[0],
     turnsLeft: 1,
     attacked: false,
     turn: 1,

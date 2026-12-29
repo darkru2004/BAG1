@@ -537,8 +537,12 @@ function makeAdderV2(cards) {
   const size = 5, max = 8, limit = 77;
   const live = s => s.out.filter(x => !x).length;
   const step = (s, p, d = s.dir) => {
+    const order = Array.isArray(s.turnOrder) && s.turnOrder.length === s.n
+      ? s.turnOrder
+      : Array.from({ length: s.n }, (_, idx) => idx);
+    const curIdx = order.indexOf(p);
     for (let k = 1; k <= s.n; k++) {
-      let i = (p + d * k + s.n * 2) % s.n;
+      let i = curIdx >= 0 ? order[(curIdx + d * k + s.n * 2) % s.n] : (p + d * k + s.n * 2) % s.n;
       if (!s.out[i]) return i;
     }
     return p;
@@ -579,9 +583,12 @@ function makeAdderV2(cards) {
   function newGame({ players, rng, options = {} }) {
     let n = players.length;
     if (n < 2 || n > max) throw Error("인원 범위");
-    let first = Number.isInteger(options.firstSeat) && options.firstSeat >= 0 && options.firstSeat < n ? options.firstSeat : rng.int(n);
+    let turnOrder = n >= 3
+      ? rng.shuffle(Array.from({ length: n }, (_, i) => i))
+      : (rng.int(2) === 0 ? [0, 1] : [1, 0]);
+    let first = Number.isInteger(options.firstSeat) && options.firstSeat >= 0 && options.firstSeat < n ? options.firstSeat : turnOrder[0];
     let s = {
-      n, first, round: 0,
+      n, turnOrder, first, round: 0,
       out: Array(n).fill(false),
       chips: Array(n).fill(3),
       eliminated: [], winner: null, seq: 0,

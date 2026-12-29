@@ -1722,10 +1722,11 @@ function createGameState({
   const removedChecks = checkDeck.splice(0, config.removeEach);
   const removedAdvisors = mode === 'advisors' ? advisorDeck.splice(0, config.removeEach) : [];
 
+  const turnOrder = shuffleInPlace(Array.from({ length: count }, (_, i) => i), rng);
   const leaderSeat =
     Number.isInteger(firstPlayerSeat) && firstPlayerSeat >= 0 && firstPlayerSeat < count
       ? firstPlayerSeat
-      : Math.floor(rng() * count);
+      : turnOrder[0];
 
   const players = Array.from({ length: count }, (_, seat) => ({
     seat,
@@ -1755,6 +1756,7 @@ function createGameState({
     revision: 1,
     roundIndex: 0,
     roundsPerPhase: config.roundsPerPhase,
+    turnOrder,
     leaderSeat,
     turnSeat: leaderSeat,
     advisorDeck,
@@ -1839,8 +1841,12 @@ function startNextSellRound(state) {
 }
 
 function nextActiveSeat(state, fromSeat) {
+  const order = Array.isArray(state.turnOrder) && state.turnOrder.length === state.count
+    ? state.turnOrder
+    : Array.from({ length: state.count }, (_, i) => i);
+  const startIdx = order.indexOf(fromSeat);
   for (let step = 1; step <= state.count; step++) {
-    const s = (fromSeat + step) % state.count;
+    const s = startIdx >= 0 ? order[(startIdx + step) % state.count] : (fromSeat + step) % state.count;
     if (!state.players[s].passed) return s;
   }
   return null;
@@ -1863,7 +1869,11 @@ function applyHireEffects(state, player, advisorNum, bidAmount, isPass) {
 
   // Agent (4–6): steal $1k from player to the right (if they have >= $1k)
   if (meta.type === 'agent') {
-    const rightSeat = (player.seat + state.count - 1) % state.count;
+    const order = Array.isArray(state.turnOrder) && state.turnOrder.length === state.count
+      ? state.turnOrder
+      : Array.from({ length: state.count }, (_, i) => i);
+    const curIdx = order.indexOf(player.seat);
+    const rightSeat = curIdx >= 0 ? order[(curIdx + state.count - 1) % state.count] : (player.seat + state.count - 1) % state.count;
     const rightPlayer = state.players[rightSeat];
     // Only steal unspent coins (never steal coins already locked in active auction bid!)
     if ((rightPlayer.coins - rightPlayer.currentBid) >= 1) {
@@ -2210,7 +2220,11 @@ function applyMove(state, seat, move, opts = {}) {
         startNextBuyRoundAdvisors(next);
       }
     } else {
-      next.turnSeat = (seat + 1) % next.count;
+      const _fsOrder = Array.isArray(next.turnOrder) && next.turnOrder.length === next.count
+        ? next.turnOrder
+        : Array.from({ length: next.count }, (_, i) => i);
+      const _fsIdx = _fsOrder.indexOf(seat);
+      next.turnSeat = _fsIdx >= 0 ? _fsOrder[(_fsIdx + 1) % next.count] : (seat + 1) % next.count;
       next.lastEvent = {
         type: 'play_advisor',
         round: next.roundIndex + 1,
@@ -2352,6 +2366,7 @@ function viewFor(state, seat) {
     revision: state.revision,
     roundIndex: state.roundIndex,
     roundsPerPhase: state.roundsPerPhase,
+    turnOrder: Array.isArray(state.turnOrder) ? state.turnOrder.slice() : Array.from({ length: state.count }, (_, i) => i),
     leaderSeat: state.leaderSeat,
     turnSeat: state.turnSeat,
     advisorDeckCount: state.advisorDeck.length,
