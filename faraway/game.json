@@ -1,0 +1,40 @@
+{
+  "id": "faraway",
+  "nameKo": "파라웨이",
+  "nameEn": "Faraway",
+  "version": "1.6.2",
+  "caseVersion": "0.1.1",
+  "uiRevision": 9,
+  "entry": "index.html",
+  "players": {
+    "min": 2,
+    "max": 7
+  },
+  "supportedPlayers": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "leaguePlayers": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "modes": [
+    "competitive",
+    "auto",
+    "multiplayer"
+  ],
+  "protocolVersion": 1,
+  "networkVersion": 1,
+  "onlineBots": true,
+  "cover": "assets/cover.png",
+  "spine": "assets/spine.png",
+  "bgm": "assets/bgm.ogg"
+}
