@@ -1,0 +1,34 @@
+{
+  "id": "splendor-full",
+  "nameKo": "스플렌더 풀확장",
+  "nameEn": "Splendor Full Expansion",
+  "version": "1.0.0",
+  "caseVersion": "0.1.1",
+  "uiRevision": 22,
+  "entry": "index.html",
+  "players": {
+    "min": 2,
+    "max": 4
+  },
+  "supportedPlayers": [
+    2,
+    3,
+    4
+  ],
+  "leaguePlayers": [
+    2,
+    3,
+    4
+  ],
+  "modes": [
+    "competitive",
+    "auto",
+    "multiplayer"
+  ],
+  "protocolVersion": 1,
+  "networkVersion": 1,
+  "onlineBots": true,
+  "cover": "cover.png",
+  "spine": "spine.png",
+  "bgm": "bgm.ogg"
+}
