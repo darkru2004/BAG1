@@ -173,6 +173,7 @@ function startFromPayload(payload) {
   if (isMultiplayer && isHost) broadcastViews();
   saveLocal();
   render();
+  const firstBot=players.find(p=>p.type==='ai');if(firstBot)sayLine(firstBot.seat,'start');
   maybeScheduleBot();
 }
 
@@ -254,7 +255,7 @@ function portraitOf(p, expr = 'neutral') {
   return (ch.expressions && ch.expressions[expr]) || ch.portrait || null;
 }
 
-function sayLine(seat, evt) { BA_DialogueEngine.say(toastEl, players[seat]?.character, evt, evt === 'win' || evt === 'bad'); }
+function sayLine(seat, evt, targetSeat) { const p=players[seat],c=p?.character;const line=BADialogue.say(seat,evt,{actor:p,targetSeat});if(c&&line) BA_DialogueEngine.say(toastEl,{...c,lines:{[evt]:[line]}},evt,evt==='start'||evt==='win'||evt==='lose'||evt==='bad'); }
 function showToast(msg) { BA_DialogueEngine.flash(toastEl, msg); }
 
 function addLog(msg) {
@@ -296,7 +297,7 @@ function processEvents(events) {
         hitOpp(e.to);
         addLog(`⚔️ ${nameOf(e.seat)} 공격 → ${nameOf(e.to)} (${e.turns}턴!)`);
         expressions[e.to] = 'surprised';
-        sayLine(e.seat, 'good');
+        sayLine(e.seat, 'attack', e.to);
         break;
       case 'skip':
         sfx.skip();
@@ -337,7 +338,7 @@ function processEvents(events) {
         BA_FXEngine.defuse(appEl);
         addLog(`🧯 ${nameOf(e.seat)} 폭탄 해체 성공!`);
         expressions[e.seat] = 'happy';
-        sayLine(e.seat, 'good');
+        sayLine(e.seat, 'defuse');
         break;
       case 'insert':
         addLog(`💣 ${nameOf(e.seat)} 폭탄을 덱에 숨김`);
@@ -348,7 +349,7 @@ function processEvents(events) {
         hitOpp(e.seat);
         addLog(`💥 ${nameOf(e.seat)} 폭발 탈락!`);
         expressions[e.seat] = 'defeated';
-        sayLine(e.seat, 'bad');
+        sayLine(e.seat, 'lose');
         break;
       case 'win':
         sfx.win();

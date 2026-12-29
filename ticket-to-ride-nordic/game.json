@@ -20,6 +20,6 @@
   "cover": "assets/cover.png",
   "protocolVersion": 1,
   "spine": "assets/spine.png",
-  "uiRevision": 3,
+  "uiRevision": 4,
   "onlineBots": true
 }

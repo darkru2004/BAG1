@@ -4,7 +4,7 @@
   "nameEn": "Faraway",
   "version": "1.6.2",
   "caseVersion": "0.1.1",
-  "uiRevision": 9,
+  "uiRevision": 10,
   "entry": "index.html",
   "players": {
     "min": 2,
