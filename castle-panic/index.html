@@ -115,6 +115,8 @@
     box-shadow: 0 3px 10px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,225,150,.3);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  #phase-banner:not(:disabled) { cursor:pointer; }
+  #phase-banner:disabled { opacity:1; cursor:default; }
   .top-icons { display: flex; gap: 5px; align-items: center; }
   .mini-btn {
     width: 32px; height: 32px; border-radius: 8px;
@@ -658,7 +660,7 @@
         <div class="deck-sub" id="deck-sub">성덱 0 · 버림 0</div>
       </div>
     </div>
-    <div id="phase-banner">1단계: 카드 보충</div>
+    <button type="button" id="phase-banner" disabled>1단계: 카드 보충</button>
     <div class="top-icons">
       <button class="mini-btn" id="btn-speed" title="연출 속도 (연출/보통/빠름)">▶</button>
       <button class="mini-btn" id="btn-mute" title="효과음 켜기/끄기">🔊</button>
@@ -1470,7 +1472,12 @@ function renderStatus() {
     6: '6단계: 몬스터 등장'
   };
   const turnWho = G.turnSeat === cpSeat() ? '' : `[${G.players[G.turnSeat].name}] `;
-  document.getElementById('phase-banner').textContent = turnWho + (phaseNames[G.phase] || '');
+  const phaseButton = document.getElementById('phase-banner');
+  const skippable = cpCanAct() && (G.phase === 2 || G.phase === 3);
+  phaseButton.disabled = !skippable;
+  phaseButton.textContent = turnWho + (skippable ? (G.phase === 2 ? '2. 버리기 · 넘기기 ▶' : '3. 교환 · 넘기기 ▶') : (phaseNames[G.phase] || ''));
+  phaseButton.title = skippable ? '선택 단계를 건너뛰고 다음 단계로 진행' : '';
+  phaseButton.onclick = skippable ? () => cpInput('skipPhase') : null;
 }
 
 function renderBoard() {
@@ -1724,7 +1731,7 @@ function renderButtons() {
   const bRight = document.getElementById('act-right');
 
   // Left: Discard/Draw or Trade
-  if (!G.discardedThisTurn && G.phase <= 3 && !G.tradeMode) {
+  if (!G.discardedThisTurn && G.phase === 2 && !G.tradeMode) {
     bLeft.innerHTML = `<img src="${ASSETS.btn_discard_draw}" alt="버리고 뽑기" />`;
     bLeft.disabled = !myTurn || !selCard;
     bLeft.className = 'img-btn' + (myTurn && selCard ? ' glow' : '');
@@ -1771,7 +1778,6 @@ function onCardClick(cardId) {
     if (prev && prev.kind === 'nice_shot' && (card.kind === 'attack' || card.kind === 'hero')) {
       niceShotCardId = prev.id;
       selectedCardId = card.id;
-      G.phase = 4;
       setLog(`명중! 장전! [${card.name}]으로 맞출 몬스터를 누르세요 (즉사!).`);
       renderAll();
       return;
@@ -1782,7 +1788,6 @@ function onCardClick(cardId) {
       } else {
         brickMortarFirstId = prev.id;
         selectedCardId = card.id;
-        G.phase = 4;
         setLog('벽돌+회반죽 준비 완료! 재건할 부서진 성벽을 누르세요.');
       }
       renderAll();
@@ -1821,7 +1826,7 @@ function doDiscardDraw() {
   flyDiscardDrawFx(me.seat, old);
   G.discardedThisTurn = true;
   G.phase = 3;
-  selectedCardId = null;
+  selectedCardId = null; niceShotCardId = null; brickMortarFirstId = null;
   SFX.click();
   setLog(`[${old.name}] 버리고 [${drawn ? drawn.name : '없음'}] 뽑음!`);
   renderAll();
@@ -1830,6 +1835,7 @@ function doDiscardDraw() {
 function toggleTradeMode() {
   if (!G.players[G.turnSeat].isHuman || busy || G.tradedThisTurn) return;
   G.tradeMode = !G.tradeMode;
+  niceShotCardId = null; brickMortarFirstId = null;
   setLog(G.tradeMode ? '교환할 동료 초상화를 누르세요!' : '교환 취소.');
   renderAll();
 }
@@ -1961,7 +1967,7 @@ async function cpTrade(seatIdx,cardId) {
         G.tradeMode = false;
         G.tradedThisTurn = true;
         G.phase = 4;
-        selectedCardId = null;
+        selectedCardId = null; niceShotCardId = null; brickMortarFirstId = null;
         SFX.click();
         showSpeech(seatIdx, res.reason);
         setLog(`${ally.name}와 [${myCard.name}] ↔ [${ac.name}] 교환 완료!`);
@@ -1972,8 +1978,8 @@ async function cpTrade(seatIdx,cardId) {
 async function playInstantCard(card) {
   if (!G.players[G.turnSeat].isHuman || busy) return;
   const me = G.players[G.turnSeat];
-  G.phase = 4;
   if (card.kind === 'draw2') {
+    G.phase = 4;
     discardFromHand(me, card.id);
     const a = drawCastleCard(me);
     const b = drawCastleCard(me);
@@ -1982,6 +1988,7 @@ async function playInstantCard(card) {
     setLog(`2장 뽑기! [${a?.name || ''}] [${b?.name || ''}] 획득.`);
     renderAll();
   } else if (card.kind === 'missing') {
+    G.phase = 4;
     discardFromHand(me, card.id);
     G.skipDrawMonsters = true;
     selectedCardId = null;
@@ -1998,6 +2005,7 @@ async function playInstantCard(card) {
       const chosen=await cpAsk(G.turnSeat,'scavenge',{cards:G.castleDiscard.slice().reverse()},()=>cpScavengePicker(G.castleDiscard.slice().reverse()));
       const dc=G.castleDiscard.find(x=>x.id===chosen);
       if(!dc || !me.hand.some(x=>x.id===card.id)) return;
+      G.phase = 4;
       discardFromHand(me, card.id);
       G.castleDiscard = G.castleDiscard.filter(x => x.id !== dc.id);
       me.hand.push(dc);
@@ -2014,7 +2022,8 @@ function onWallClick(wallIdx) {
   const card = me.hand.find(c => c.id === selectedCardId);
   if (!card) return;
 
-  if (brickMortarFirstId && !G.walls[wallIdx]) {
+  const first = me.hand.find(c => c.id === brickMortarFirstId);
+  if (first && ((first.kind==='brick'&&card.kind==='mortar')||(first.kind==='mortar'&&card.kind==='brick')) && !G.walls[wallIdx]) {
     discardFromHand(me, brickMortarFirstId);
     discardFromHand(me, card.id);
     G.walls[wallIdx] = true;
@@ -2180,9 +2189,10 @@ function moveAllMonstersInward(filterColor = null) {
       if (G.towers[m.arc - 1]) {
         G.towers[m.arc - 1] = false;
         crashed = true;
-        spawnFxAt(m.arc, 'castle', 'fx_plus1');
+        const pos=getMonsterScreenPos(m.arc,m.ring);
+        spawnDmgText(pos.x,pos.y-10,m.hp===1?'처치!':'-1',m.hp===1);
         damageMonster(m, 1, null, false);
-        setLog(`${m.arc}번 타워가 파괴되었습니다!`);
+        setLog(`${m.arc}번 타워 파괴 · ${m.name} ${m.hp<=0?'처치':('HP '+m.hp)}`);
       }
     } else if (m.ring === 'swordsman') {
       const wi = m.arc - 1;
@@ -2203,9 +2213,10 @@ function moveAllMonstersInward(filterColor = null) {
         if (G.towers[wi]) {
           G.towers[wi] = false;
           crashed = true;
-          spawnFxAt(m.arc, 'castle', 'fx_plus1');
-          damageMonster(m, 1, null, false);
-          setLog(`${m.arc}번 타워가 무너졌습니다!`);
+          const pos=getMonsterScreenPos(m.arc,m.ring);
+        spawnDmgText(pos.x,pos.y-10,m.hp===1?'처치!':'-1',m.hp===1);
+        damageMonster(m, 1, null, false);
+        setLog(`${m.arc}번 타워 파괴 · ${m.name} ${m.hp<=0?'처치':('HP '+m.hp)}`);
         }
       }
     } else {
@@ -2801,9 +2812,10 @@ async function cpExecute(action,args){
   // intent against the same predicates as the original visible controls.
   switch(action){
     case 'card': if(p.hand.some(c=>c.id===args[0]))onCardClick(args[0]);break;
-    case 'discard': if(selected&&!G.discardedThisTurn&&G.phase<=3&&!G.tradeMode)doDiscardDraw();break;
-    case 'tradeMode': if(selected&&!G.tradedThisTurn&&G.phase<=3&&G.discardedThisTurn)toggleTradeMode();break;
-    case 'trade': if(Number.isInteger(args[0])&&G.tradeMode&&G.phase<=3)await cpTrade(args[0],args[1]);break;
+    case 'skipPhase': if(G.phase===2||G.phase===3){G.phase++;G.tradeMode=false;setLog(G.phase===3?'버리기 생략 — 교환 단계':'교환 생략 — 카드 사용 단계');renderAll();}break;
+    case 'discard': if(selected&&!G.discardedThisTurn&&G.phase===2&&!G.tradeMode)doDiscardDraw();break;
+    case 'tradeMode': if(selected&&!G.tradedThisTurn&&G.phase===3)toggleTradeMode();break;
+    case 'trade': if(Number.isInteger(args[0])&&G.tradeMode&&G.phase===3)await cpTrade(args[0],args[1]);break;
     case 'instant': if(selected&&selected.id===args[0]&&['draw2','missing','scavenge'].includes(selected.kind))await playInstantCard(selected);break;
     case 'wall': if(Number.isInteger(args[0])&&args[0]>=0&&args[0]<6)onWallClick(args[0]);break;
     case 'monster': if(G.monsters.some(m=>m.id===args[0]))onMonsterClick(args[0]);break;
