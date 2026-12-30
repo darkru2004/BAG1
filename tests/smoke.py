@@ -210,6 +210,82 @@ def check_native_host(browser, base, gdir, meta):
     return errors
 
 
+def check_coop_case(browser, base, gid, meta):
+    errors = []
+    totals = meta['supportedPlayers']
+    online = 'multiplayer' in meta['modes']
+    count = min((n for n in totals if n >= 2), default=totals[0])
+    humans = 2 if online else 1
+    mode = 'multiplayer' if online else 'play'
+    players = [
+        {'seat': seat, 'type': 'human', 'character': None,
+         'profile': {'name': f'Player {seat + 1}', 'portrait': None}}
+        if seat < humans else
+        {'seat': seat, 'type': 'ai', 'character': {'id': f'smoke-bot-{seat}', 'name': 'Smoke bot', 'skill': 5}}
+        for seat in range(count)
+    ]
+    for label, (width, height) in VIEWPORTS:
+        page = browser.new_page(viewport={'width':width, 'height':height})
+        page.on('pageerror', lambda exc, label=label: errors.append(f'{gid} {label}: {exc}'))
+        try:
+            page.goto(base + '/')
+            mid = f'smoke-coop-{gid}-{label}'
+            payload = dict(matchId=mid, gameId=gid, gameVersion=meta['version'], mode=mode,
+                           seed=44, players=players, options={'variant':'coop'})
+            page.evaluate("""([gid, humans]) => {
+              window.coopFrames = []; window.coopMessages = [];
+              window.coopSend = (seat, type, payload) => coopFrames[seat].contentWindow
+                .postMessage({type, protocolVersion:1, payload}, location.origin);
+              window.addEventListener('message', event => {
+                const from=coopFrames.findIndex(frame=>frame.contentWindow===event.source);
+                if(from<0||event.origin!==location.origin||event.data?.protocolVersion!==1)return;
+                const {type,payload}=event.data;
+                coopMessages.push({from,type,payload});
+                if(type==='NET_SEND')coopSend(payload.to,'NET_RECEIVE',{matchId:payload.matchId,from,data:payload.data});
+              });
+              for(let i=0;i<humans;i++){
+                const frame=document.createElement('iframe');
+                frame.src='/'+gid+'/index.html?baCaseTest=1';
+                frame.style.cssText='display:block;border:0;width:100vw;height:100vh';
+                coopFrames.push(frame);document.body.append(frame);
+              }
+            }""", [gid, humans])
+            page.wait_for_function("n=>coopMessages.filter(m=>m.type==='READY').length===n", arg=humans)
+            page.evaluate("""([payload,online])=>coopFrames.forEach((_,seat)=>{
+              coopSend(seat,'START',online?{...payload,seed:seat===0?payload.seed:0,network:{version:1,seat,hostSeat:0}}:payload);
+              if(online)coopSend(seat,'NET_STATUS',{matchId:payload.matchId,online:true,
+                seats:coopFrames.map((_,seat)=>({seat,online:true,compatible:true}))});
+            })""", [payload, online])
+            page.wait_for_function("""()=>coopFrames.every(frame=>frame.contentWindow.__BAS2_CASE_TEST__
+                ?.inspect().context?.phase==='running')""")
+            assert page.evaluate("""()=>coopFrames.every(frame=>{
+                const d=frame.contentDocument;
+                return Math.max(d.body.scrollWidth,d.documentElement.scrollWidth)<=frame.clientWidth+2;
+            })"""), 'horizontal overflow'
+            if label != VIEWPORTS[0][0]:
+                continue
+            deadline=time.monotonic()+110
+            while time.monotonic()<deadline:
+                results = page.evaluate("()=>coopMessages.filter(m=>m.type==='RESULT')")
+                if len(results) >= humans:
+                    break
+                assert not page.evaluate("()=>coopMessages.some(m=>m.type==='ERROR')"), 'CASE reported an error'
+                page.evaluate("()=>coopFrames.forEach(f=>f.contentWindow.__BAS2_CASE_TEST__.step())")
+                page.wait_for_timeout(50)
+            assert len(results)==humans and len({item['from'] for item in results})==humans, 'missing or duplicated team result'
+            result=results[0]['payload']
+            assert all(item['payload']==result for item in results), 'team results disagree'
+            assert result['matchId']==mid and result['status']=='completed' and 'ranking' not in result
+            assert result['result']['outcome'] in ('win','lose','draw','completed')
+            page.evaluate("id=>coopFrames.forEach((_,seat)=>coopSend(seat,'ACK',{matchId:id}))", mid)
+            page.wait_for_function("()=>coopFrames.every(f=>f.contentWindow.__BAS2_CASE_TEST__.inspect().context.acked)")
+        except Exception as exc:
+            errors.append(f'{gid} {label} cooperative CASE: {exc}')
+        finally:
+            page.close()
+    return errors
+
+
 def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
     gid = gdir.name
     meta = json.loads((gdir / 'game.json').read_text())
@@ -225,6 +301,9 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
             sd = img_dims(gdir / meta['spine'])
             if sd != (256, 1024):
                 errors.append(f'{gid}: spine dims {sd} != (256, 1024)')
+
+    if meta.get('caseVersion') in ('0.1.0-coop', '0.1.1-coop'):
+        return errors + check_coop_case(browser, base, gid, meta)
 
     if meta.get("integration")=="native-host":
         return errors + check_native_host(browser,base,gdir,meta)
