@@ -1525,6 +1525,213 @@ function s2PaintSelf(el,raw,active){
  .bottom-hud{grid-column:1/-1;grid-row:6;}
 }
 
+/* ===== Turn-order seating (incl. self) & round-end countdown ===== */
+.opponents-row .opp-pod { min-width: 0; }
+.opponents-row .opp-pod.is-self .opp-avatar-wrap {
+  border-color: #6ee7b7;
+  box-shadow: 0 5px 12px rgba(0,0,0,0.65), 0 0 10px rgba(110,231,183,0.45);
+}
+.opponents-row .opp-pod.is-self .opp-plate {
+  border-color: rgba(110,231,183,0.85);
+  background: linear-gradient(180deg, rgba(16, 48, 38, 0.94) 0%, rgba(10, 26, 20, 0.96) 100%);
+}
+.opp-self-tag {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgba(110,231,183,0.22);
+  border: 1px solid rgba(110,231,183,0.75);
+  color: #a7f3d0;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  vertical-align: 1px;
+}
+.turn-order-num {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 5;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgba(18, 12, 8, 0.92);
+  border: 1px solid rgba(245, 211, 118, 0.85);
+  color: #ffe89e;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 13px;
+  text-align: center;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.65);
+}
+.opp-pod.is-turn .turn-order-num {
+  background: #ffe073;
+  color: #2c1b05;
+  border-color: #fff6cf;
+}
+.owner-crown-tag {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 5;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgba(168, 38, 30, 0.95);
+  border: 1px solid #ffb4a6;
+  color: #fff6dc;
+  font-size: 8px;
+  font-weight: 900;
+  line-height: 13px;
+  letter-spacing: -0.02em;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.65);
+}
+.turn-flow-arrow {
+  flex: 0 0 auto;
+  align-self: center;
+  color: rgba(245, 211, 118, 0.72);
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  margin: -18px -2px 0;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+  user-select: none;
+  pointer-events: none;
+}
+.opp-hand-cnt.is-low-hand {
+  color: #ffb09c;
+  background: rgba(165, 32, 24, 0.78);
+  border: 1px solid rgba(255, 160, 140, 0.75);
+  border-radius: 4px;
+  padding: 0 3px;
+  animation: lowHandBlink 1s ease-in-out infinite alternate;
+}
+@keyframes lowHandBlink {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.3); }
+}
+.opponents-row:has(.speech-bubble.show) { z-index: 22; }
+.opponents-row .opp-pod:has(.speech-bubble.show) { z-index: 24; }
+.opponents-row .speech-bubble {
+  top: calc(100% + 4px);
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%) scale(0.88);
+  transform-origin: center top;
+  max-width: 158px;
+  z-index: 30;
+}
+.opponents-row .speech-bubble.show {
+  transform: translateX(-50%) scale(1);
+}
+.opponents-row .opp-pod[data-order="1"] .speech-bubble {
+  left: 0;
+  right: auto;
+  transform: scale(0.88);
+  transform-origin: left top;
+  text-align: left;
+}
+.opponents-row .opp-pod[data-order="1"] .speech-bubble.show {
+  transform: scale(1);
+}
+.opponents-row[data-opps="2"] .opp-pod[data-order="2"] .speech-bubble,
+.opponents-row[data-opps="3"] .opp-pod[data-order="3"] .speech-bubble,
+.opponents-row[data-opps="4"] .opp-pod[data-order="4"] .speech-bubble,
+.opponents-row[data-opps="5"] .opp-pod[data-order="5"] .speech-bubble {
+  left: auto;
+  right: 0;
+  transform: scale(0.88);
+  transform-origin: right top;
+  text-align: right;
+}
+.opponents-row[data-opps="2"] .opp-pod[data-order="2"] .speech-bubble.show,
+.opponents-row[data-opps="3"] .opp-pod[data-order="3"] .speech-bubble.show,
+.opponents-row[data-opps="4"] .opp-pod[data-order="4"] .speech-bubble.show,
+.opponents-row[data-opps="5"] .opp-pod[data-order="5"] .speech-bubble.show {
+  transform: scale(1);
+}
+.opponents-row[data-opps="5"] {
+  gap: 2px;
+  padding: 2px 4px 4px;
+  min-height: 102px;
+}
+.opponents-row[data-opps="5"] .opp-avatar-wrap { max-width: 50px; }
+.opponents-row[data-opps="5"] .opp-plate { padding: 3px 2px 3px; border-radius: 8px; }
+.opponents-row[data-opps="5"] .opp-name { font-size: 9.5px; }
+.opponents-row[data-opps="5"] .opp-stats,
+.opponents-row[data-opps="5"] .opp-sub { font-size: 9px; gap: 3px; }
+.opponents-row[data-opps="5"] .turn-flow-arrow { font-size: 10px; margin: -18px -1px 0; }
+@media (max-width: 599px) {
+  .opponents-row[data-opps="5"] .opp-lv { display: none; }
+}
+.opponents-row[data-opps="4"] { gap: 3px; padding: 2px 6px 4px; }
+.opponents-row[data-opps="4"] .opp-avatar-wrap { max-width: 58px; }
+.stage-props { flex-wrap: wrap; justify-content: center; gap: 4px 6px; }
+.round-end-badge {
+  background: rgba(36, 22, 12, 0.9);
+  border-color: rgba(245, 211, 118, 0.72);
+  color: #ffe8a3;
+  white-space: nowrap;
+}
+.round-end-badge.is-urgent {
+  background: rgba(138, 28, 22, 0.94);
+  border-color: #ffb4a6;
+  color: #fff2dc;
+  animation: lowHandBlink 0.9s ease-in-out infinite alternate;
+}
+@media (min-width: 600px) and (min-height: 560px) {
+  .opponents-row[data-opps="5"] { gap: calc(8 * var(--tu)); padding: calc(8 * var(--tu)); min-height: 0; }
+  .opponents-row[data-opps="5"] .opp-avatar-wrap { max-width: calc(86 * var(--tu)); }
+  .opponents-row[data-opps="5"] .opp-name,
+  .opponents-row[data-opps="5"] .opp-stats,
+  .opponents-row[data-opps="5"] .opp-sub { font-size: calc(11 * var(--tu)); }
+  .turn-order-num { min-width: calc(19 * var(--tu)); height: calc(19 * var(--tu)); font-size: calc(11 * var(--tu)); line-height: calc(17 * var(--tu)); }
+  .owner-crown-tag { font-size: calc(9.5 * var(--tu)); line-height: calc(16 * var(--tu)); padding: 0 calc(4 * var(--tu)); }
+  .turn-flow-arrow { font-size: calc(16 * var(--tu)); margin-top: calc(-26 * var(--tu)); }
+  .opponents-row .speech-bubble { max-width: calc(190 * var(--tu)); font-size: calc(11.5 * var(--tu)); }
+}
+@media (min-width: 600px) and (min-height: 560px) and (orientation:landscape) {
+  .opponents-row .turn-flow-arrow { display: none; }
+  .opponents-row[data-opps="3"] .opp-pod[data-order="3"],
+  .opponents-row[data-opps="5"] .opp-pod[data-order="5"] { grid-column: 1 / -1; max-width: calc(120 * var(--tu)); justify-self: center; }
+  .opponents-row[data-opps="5"] { gap: calc(8 * var(--tu)); }
+  .opponents-row[data-opps="5"] .opp-avatar-wrap { max-width: calc(64 * var(--tu)); }
+  .opponents-row .opp-pod .speech-bubble,
+  .opponents-row .opp-pod[data-order="1"] .speech-bubble,
+  .opponents-row .opp-pod[data-order="3"] .speech-bubble {
+    top: calc(100% + 4px);
+    left: 0;
+    right: auto;
+    transform: scale(0.9);
+    transform-origin: left top;
+    text-align: left;
+    max-width: calc(205 * var(--tu));
+  }
+  .opponents-row .opp-pod .speech-bubble.show,
+  .opponents-row .opp-pod[data-order="1"] .speech-bubble.show,
+  .opponents-row .opp-pod[data-order="3"] .speech-bubble.show {
+    transform: scale(1);
+  }
+  .opponents-row .opp-pod[data-order="2"] .speech-bubble,
+  .opponents-row .opp-pod[data-order="4"] .speech-bubble,
+  .opponents-row[data-opps="3"] .opp-pod[data-order="3"] .speech-bubble,
+  .opponents-row[data-opps="5"] .opp-pod[data-order="5"] .speech-bubble {
+    top: 18%;
+    left: calc(100% + 8px);
+    right: auto;
+    transform: scale(0.9);
+    transform-origin: left center;
+    text-align: left;
+    max-width: calc(210 * var(--tu));
+  }
+  .opponents-row .opp-pod[data-order="2"] .speech-bubble.show,
+  .opponents-row .opp-pod[data-order="4"] .speech-bubble.show,
+  .opponents-row[data-opps="3"] .opp-pod[data-order="3"] .speech-bubble.show,
+  .opponents-row[data-opps="5"] .opp-pod[data-order="5"] .speech-bubble.show {
+    transform: scale(1);
+  }
+}
 </style>
 </head>
 <body>
@@ -1593,6 +1800,7 @@ function s2PaintSelf(el,raw,active){
 
       <div class="stage-props">
         <div class="prop-badge"><span class="chip-coin"></span> <span id="tableInfoLabel">무대 대기</span></div>
+        <div class="prop-badge round-end-badge" id="roundEndBadge">첫 쇼 대기</div>
         <div class="prop-badge">🏆 획득 <span id="myCapturedCount">0</span>장</div>
       </div>
 
@@ -2127,8 +2335,7 @@ function s2PaintSelf(el,raw,active){
     }
     function nextRevision() { return ++revision; }
     function getOpponentAnchor(seat) {
-      const pods = document.querySelectorAll('.opp-pod');
-      return pods[seat - 1] || document.querySelector('.opponents-row');
+      return document.querySelector(`.opp-pod[data-seat="${seat}"]`) || document.querySelector('.opponents-row');
     }
     function getPublicView(st) {
       return {
@@ -3640,20 +3847,38 @@ function s2PaintSelf(el,raw,active){
   function renderOpponents() {
     const row = document.getElementById('opponentsRow');
     if (!state) { row.innerHTML = ''; return; }
-    const opps = [];
-    for (let i = 1; i < state.players.length; i++) opps.push(state.players[(mySeat + i) % state.players.length]);
-    row.setAttribute('data-opps', String(opps.length));
-    row.innerHTML = opps.map(p => {
+    const n = state.players.length;
+    const order = Array.isArray(state.turnOrder) && state.turnOrder.length === n
+      ? state.turnOrder
+      : Array.from({ length: n }, (_, i) => i);
+    const ordered = order.map(seat => state.players[seat]).filter(Boolean);
+    row.setAttribute('data-opps', String(ordered.length));
+    row.innerHTML = ordered.map((p, orderIdx) => {
       const isTurn = !state.roundOver && state.turnSeat === p.seat;
       const isOwner = state.activeSet && state.activeSet.ownerSeat === p.seat;
+      const isSelf = p.seat === mySeat;
+      const handCnt = p.handCount ?? p.hand.length;
+      const isLow = !state.roundOver && handCnt > 0 && handCnt <= 2;
+      const avatarChar = p.char || {
+        id: isSelf ? 'self' : `seat-${p.seat}`,
+        name: p.name,
+        portrait: isSelf ? (window.__BA_CTX__?.profile?.portrait || p.standingUrl || null) : (p.standingUrl || null),
+        color: isSelf ? '#2f6d58' : '#5e3c2c',
+        initial: (p.name || '나').slice(0, 1)
+      };
+      const arrow = orderIdx < ordered.length - 1 ? `<span class="turn-flow-arrow" aria-hidden="true">›</span>` : '';
       return `
-        <div class="opp-pod ${isTurn ? 'is-turn' : ''} ${isOwner ? 'is-owner' : ''}">
-          <div class="opp-avatar-wrap">${avatarHTML(p.char, p.seat, (state.roundOver ? (state.endWinnerSeat === p.seat ? 'happy' : 'defeated') : (isTurn ? 'thinking' : (p.mood || 'neutral'))))}</div>
+        <div class="opp-pod ${isTurn ? 'is-turn' : ''} ${isOwner ? 'is-owner' : ''} ${isSelf ? 'is-self' : ''}" data-seat="${p.seat}" data-order="${orderIdx + 1}">
+          <div class="opp-avatar-wrap">
+            <span class="turn-order-num" title="차례 순서 ${orderIdx + 1}번">${orderIdx + 1}</span>
+            ${isOwner ? `<span class="owner-crown-tag">쇼주인</span>` : ''}
+            ${avatarHTML(avatarChar, p.seat, (state.roundOver ? (state.endWinnerSeat === p.seat ? 'happy' : 'defeated') : (isTurn ? 'thinking' : (p.mood || 'neutral'))))}
+          </div>
           <div class="opp-plate">
-            <div class="opp-name">${p.name}${p.isBot ? `<span class="opp-lv">Lv.${(p.char.traits&&p.char.traits.skill)||5}</span>` : ''}</div>
+            <div class="opp-name">${p.name}${isSelf ? (p.name === '나' ? '' : `<span class="opp-self-tag">나</span>`) : (p.isBot ? `<span class="opp-lv">Lv.${(p.char?.traits&&p.char.traits.skill)||5}</span>` : '')}</div>
             <div class="opp-stats">
               <span>${p.totalScore}점</span>
-              <span>${artSlot('card_back',1) ? `<img class="mini-card-back" src="${artSlot('card_back',1)}" alt="" />` : '🂠'}${p.handCount ?? p.hand.length}</span>
+              <span class="opp-hand-cnt ${isLow ? 'is-low-hand' : ''}">${artSlot('card_back',1) ? `<img class="mini-card-back" src="${artSlot('card_back',1)}" alt="" />` : '🂠'}${handCnt}장</span>
             </div>
             <div class="opp-sub">
               <span>${artSlot('token',1) ? `<img src="${artSlot('token',1)}" alt="" style="width:12px;height:12px;vertical-align:-2px;margin-right:2px;" />` : '🪙'}×${p.chips}</span>
@@ -3661,7 +3886,7 @@ function s2PaintSelf(el,raw,active){
             </div>
           </div>
           <div class="speech-bubble ${p.speech ? 'show' : ''}">${p.speech || ''}</div>
-        </div>
+        </div>${arrow}
       `;
     }).join('');
   }
@@ -3676,6 +3901,44 @@ function s2PaintSelf(el,raw,active){
 
     const me = state.players[mySeat] || state.players[0];
     BA_NumberMotion.rollTo(myCap, me.captured);
+
+    const endBadge = document.getElementById('roundEndBadge');
+    if (endBadge) {
+      const handLens = state.players.map(p => p.handCount ?? (p.hand ? p.hand.length : 0));
+      const minHand = handLens.length ? Math.min(...handLens) : 0;
+      let endTxt = '첫 쇼 대기';
+      let urgent = false;
+      if (state.roundOver) {
+        endTxt = '라운드 종료';
+      } else if (!state.activeSet || !state.activeSet.cards || state.activeSet.cards.length === 0) {
+        endTxt = minHand <= 2 ? `첫 쇼 대기 · 최소 ${minHand}장` : '첫 쇼 대기';
+        urgent = minHand <= 1;
+      } else if (state.playerCount === 2) {
+        endTxt = minHand <= 2 ? `⚠ 종료 임박 · 최소 ${minHand}장` : '종료: 손패 0장 · 칩 소진';
+        urgent = minHand <= 2;
+      } else {
+        const ord = Array.isArray(state.turnOrder) && state.turnOrder.length === state.playerCount
+          ? state.turnOrder
+          : Array.from({ length: state.playerCount }, (_, i) => i);
+        const ti = ord.indexOf(state.turnSeat);
+        const oi = ord.indexOf(state.activeSet.ownerSeat);
+        const scoutsLeft = (ti >= 0 && oi >= 0) ? (oi - ti + ord.length) % ord.length : 0;
+        if (scoutsLeft === 1) {
+          endTxt = '⚠ 다음 스카우트 시 종료!';
+          urgent = true;
+        } else if (scoutsLeft > 1) {
+          endTxt = `연속 스카우트 ${scoutsLeft}회 시 종료`;
+        } else {
+          endTxt = '쇼 주인 차례';
+        }
+        if (minHand <= 2) {
+          endTxt += ` · 최소 ${minHand}장`;
+          if (minHand <= 1) urgent = true;
+        }
+      }
+      endBadge.textContent = endTxt;
+      endBadge.classList.toggle('is-urgent', urgent);
+    }
 
     const _cgBar = document.getElementById('comboGuideBar');
     if (_cgBar) {
