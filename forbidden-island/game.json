@@ -4,7 +4,7 @@
   "nameEn": "Forbidden Island",
   "version": "1.0.0",
   "caseVersion": "0.1.1-coop",
-  "uiRevision": 12,
+  "uiRevision": 13,
   "entry": "index.html",
   "players": {
     "min": 1,
