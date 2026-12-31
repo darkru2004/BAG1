@@ -4,7 +4,7 @@
   "nameEn": "L.A.M.A.",
   "version": "2.0.0",
   "caseVersion": "0.1.0",
-  "uiRevision": 13,
+  "uiRevision": 14,
   "entry": "index.html",
   "players": {
     "min": 2,

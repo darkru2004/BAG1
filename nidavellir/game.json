@@ -4,7 +4,7 @@
   "nameEn": "Nidavellir",
   "version": "0.1.8",
   "caseVersion": "0.1.1",
-  "uiRevision": 10,
+  "uiRevision": 11,
   "entry": "index.html",
   "players": {
     "min": 2,

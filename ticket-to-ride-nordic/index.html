@@ -398,6 +398,62 @@ button.ba-img-btn:disabled { opacity: 0.45 !important; filter: grayscale(0.65) !
 .g-ticket-to-ride[data-edition="nordic-2007"] #keep.ba-img-btn {
   height: 44px !important; width: auto !important; margin: 10px auto 2px !important; display: flex !important;
 }
+
+/* === V5 TICKET DIALOG STICKY CONFIRM + LANDSCAPE 3-COL GRID === */
+.g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog[open] {
+  display: flex !important;
+  flex-direction: column !important;
+  max-height: 92dvh !important;
+  width: min(94vw, 480px) !important;
+  max-width: 94vw !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+.g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #ticketTitle {
+  flex: 0 0 auto !important;
+  margin-bottom: 6px !important;
+}
+.g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #pending {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  padding-bottom: 4px !important;
+}
+.g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #keep.ba-img-btn,
+.g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #keep {
+  position: sticky !important;
+  bottom: 0 !important;
+  z-index: 8 !important;
+  flex: 0 0 auto !important;
+  margin: 8px auto 2px !important;
+  box-shadow: 0 -6px 16px rgba(6, 20, 38, 0.92), 0 6px 16px rgba(0, 0, 0, 0.5) !important;
+}
+@media (min-width: 780px) and (orientation: landscape) {
+  .g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog[open] {
+    width: min(94vw, 960px) !important;
+    max-width: 960px !important;
+  }
+  .g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #pending {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    align-items: start !important;
+  }
+  .g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #pending > #baDialogRoster,
+  .g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #pending > #keep,
+  .g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #pending > #keep.ba-img-btn,
+  .g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #pending > .ba-ticket-head,
+  .g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog #pending > p {
+    grid-column: 1 / -1 !important;
+  }
+  .g-ticket-to-ride[data-edition="nordic-2007"] #ticketDialog .n-ticket-choice {
+    width: 100% !important;
+    margin: 0 !important;
+  }
+}
 </style>
 </head>
 <body>

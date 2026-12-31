@@ -607,6 +607,25 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
     .explore-card { width: 120px; height: 180px; }
     .dock-right { height: 150px; }
   }
+
+/* === V5 OPP-STRIP FIT & CLEAN DIALOGUE TOAST === */
+.opp-chip {
+  padding: 2px 6px !important;
+  font-size: 9.5px !important;
+  flex-shrink: 0 !important;
+}
+@media (min-width: 760px) and (orientation: landscape) {
+  .opp-strip {
+    gap: 4px !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    max-width: 100% !important;
+  }
+  .opp-chip {
+    padding: 2px 5px !important;
+    font-size: 9px !important;
+  }
+}
 </style>
 </head>
 <body>
@@ -2253,7 +2272,7 @@ const BACharacterDialogue = (() => {
     clearToast();lastAt=now;
     toast=document.createElement("div");toast.dataset.baDialogue=event;toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");
     toast.textContent=txt;
-    Object.assign(toast.style,{position:"fixed",top:"max(64px, calc(env(safe-area-inset-top) + 52px))",left:"50%",transform:"translateX(-50%)",maxWidth:"min(88vw, 460px)",width:"max-content",boxSizing:"border-box",padding:"6px 10px",color:"#fff4db",background:"rgba(24,20,16,.93)",textAlign:"center",fontSize:"clamp(11px, 2.9vw, 14px)",lineHeight:"1.4",borderRadius:"7px",pointerEvents:"none",zIndex:"10000",overflowWrap:"anywhere"});
+    Object.assign(toast.style,{position:"fixed",bottom:"max(12px, calc(env(safe-area-inset-bottom) + 10px))",left:"50%",transform:"translateX(-50%)",maxWidth:"min(88vw, 460px)",width:"max-content",boxSizing:"border-box",padding:"6px 10px",color:"#fff4db",background:"rgba(24,20,16,.93)",textAlign:"center",fontSize:"clamp(11px, 2.9vw, 14px)",lineHeight:"1.4",borderRadius:"7px",pointerEvents:"none",zIndex:"10000",overflowWrap:"anywhere"});
     document.body.appendChild(toast);timer=setTimeout(clearToast,force?3200:2500);return true;
   }
   function results(container,items,key){

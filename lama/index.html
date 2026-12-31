@@ -461,11 +461,30 @@ html, body {
   25% { transform: translateX(-5px); }
   75% { transform: translateX(5px); }
 }
+
+/* === V14 PLAYER-INCLUSIVE TURN ORDER STRIP === */
+.lm-turn-order {
+  position: relative; z-index: 11; display: flex; align-items: center; justify-content: center;
+  gap: 4px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  padding: 2px 8px 0; max-width: 100%; flex: 0 0 auto;
+}
+.lm-turn-order::-webkit-scrollbar { display: none; }
+.lm-to-chip {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 999px;
+  font-size: 9.5px; font-weight: 800; white-space: nowrap;
+  background: rgba(24, 15, 10, 0.78); border: 1px solid rgba(226, 186, 104, 0.38); color: #efe0c0;
+}
+.lm-to-chip.me { border-color: rgba(255, 224, 130, 0.85); color: #ffe799; }
+.lm-to-chip.active {
+  background: linear-gradient(180deg, #b87e20, #6d430a);
+  border-color: #fff0a8; color: #fff8de; box-shadow: 0 0 6px rgba(255, 214, 102, 0.65);
+}
+.lm-to-chip.out { opacity: 0.48; text-decoration: line-through; }
 </style>
 </head>
 <body>
 <div id="game"></div>
-<script type="application/json" id="ba-case-manifest">{"id":"lama","nameKo":"라마","nameEn":"L.A.M.A.","version":"2.0.0","caseVersion":"0.1.0","uiRevision":12,"entry":"index.html","players":{"min":2,"max":6},"supportedPlayers":[2,3,4,5,6],"leaguePlayers":[2,3,4,5,6],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"lama","nameKo":"라마","nameEn":"L.A.M.A.","version":"2.0.0","caseVersion":"0.1.0","uiRevision":14,"entry":"index.html","players":{"min":2,"max":6},"supportedPlayers":[2,3,4,5,6],"leaguePlayers":[2,3,4,5,6],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.0 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -3494,7 +3513,20 @@ const ui = {
       bottomEl = me;
     }
 
-    arena.append(seatsEl, table, bottomEl);
+    const lmOrder = Array.isArray(v.turnOrder) && v.turnOrder.length === players.length ? v.turnOrder : players.map(p => p.seat);
+    const lmStrip = el('div', 'lm-turn-order');
+    lmStrip.setAttribute('aria-label', '차례 순서');
+    lmOrder.forEach((st, idx) => {
+      const pp = players.find(x => x.seat === st);
+      if (!pp) return;
+      const isMe = st === mySeat;
+      const isCur = v.phase === 'play' && v.turn === st;
+      const isOut = !!v.out[st];
+      const chip = el('span', 'lm-to-chip' + (isMe ? ' me' : '') + (isCur ? ' active' : '') + (isOut ? ' out' : ''));
+      chip.textContent = `${idx + 1}.${isMe ? '나' : (pp.character?.name || pp.profile?.name || pp.name || `P${st + 1}`)}`;
+      lmStrip.append(chip);
+    });
+    arena.append(lmStrip, seatsEl, table, bottomEl);
     shell.append(header, arena);
     materialOff();
     root.replaceChildren(shell);

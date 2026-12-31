@@ -1580,6 +1580,43 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
       min-height: 24px !important;
     }
   }
+
+/* === V7 MOBILE FOOT SUMMARY CLEARANCE === */
+@media (max-width: 599px) and (orientation: portrait) {
+  #game-root .az-me .az-foot {
+    gap: 4px !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+  }
+  #game-root .az-me .az-floor {
+    gap: 1.5px !important;
+    flex: 0 0 auto !important;
+  }
+  #game-root .az-me .az-info {
+    font-size: 8.5px !important;
+    line-height: 1.15 !important;
+    text-align: right !important;
+    min-width: 0 !important;
+    white-space: normal !important;
+  }
+  #game-root .az-me .az-board {
+    --az-tile: clamp(15.5px, 5.1vw, 20.5px) !important;
+  }
+}
+
+/* === V8 BAS2 COMPLIANCE: NO CIRCULAR PLAYER PORTRAIT === */
+#game-root .az-me .az-head [data-avatar] > .av.has-img {
+  border-radius: 6px !important;
+  aspect-ratio: 3 / 4 !important;
+}
+#game-root .az-me .az-head [data-avatar] > .av.has-img img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  border-radius: 4px !important;
+}
 </style>
 </head>
 <body>

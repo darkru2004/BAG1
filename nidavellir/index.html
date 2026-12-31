@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>니다벨리르 — Board Archive</title>
-<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":10,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":11,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -2067,6 +2067,45 @@ html, body {
   left: 6%; right: 6%; top: 15%; bottom: 15%; width: 88%; height: 70%;
 }
 
+
+/* === V11 LANDSCAPE/PC BIGGER TAVERN CARDS + REDUCED MOTION === */
+@media (min-width: 960px) and (orientation: landscape) {
+  .nv-board {
+    grid-template-columns: minmax(470px, 1.12fr) minmax(410px, 0.88fr) !important;
+  }
+  .nv-taverns {
+    gap: 8px !important;
+  }
+  .nv-tavern {
+    padding: 8px 12px !important;
+    gap: 10px !important;
+  }
+  .nv-tavern-cards {
+    flex: 1 1 0 !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+  }
+  .nv-tavern-cards .nv-card {
+    width: clamp(82px, 7.6vw, 118px) !important;
+    height: auto !important;
+    max-height: calc(100% - 4px) !important;
+    aspect-ratio: 64 / 93 !important;
+    flex: 0 1 auto !important;
+  }
+}
+@media (min-width: 1360px) and (orientation: landscape) {
+  .nv-tavern-cards .nv-card {
+    width: clamp(96px, 8.2vw, 128px) !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
 </style>
 </head>
 <body>

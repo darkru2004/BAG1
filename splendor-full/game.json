@@ -4,7 +4,7 @@
   "nameEn": "Splendor Full Expansion",
   "version": "1.0.0",
   "caseVersion": "0.1.1",
-  "uiRevision": 24,
+  "uiRevision": 25,
   "entry": "index.html",
   "players": {
     "min": 2,

@@ -1374,6 +1374,31 @@ function s2PaintSelf(el,raw,active){
  .art-action-btn img{height:calc(46 * var(--tu)) !important;}
 }
 
+
+/* === V9 BAS2 COMPLIANCE: NO CIRCULAR AVATAR/PORTRAIT FRAMES === */
+.rival-avatar-wrap {
+  width: 34px !important;
+  height: 45px !important;
+  aspect-ratio: 3 / 4 !important;
+  border-radius: 6px !important;
+}
+.rival-avatar-wrap img {
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  border-radius: 0 !important;
+}
+.s2-self-pic {
+  width: 24px !important;
+  height: 32px !important;
+  flex: 0 0 24px !important;
+  aspect-ratio: 3 / 4 !important;
+  border-radius: 4px !important;
+}
+.s2-self-pic img {
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  border-radius: 0 !important;
+}
 </style>
 </head>
 <body>

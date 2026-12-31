@@ -784,3 +784,22 @@ html, body {
  .ek-action-btn,.ek-btn-play.has-art,.ek-btn-draw.has-art{height:calc(58 * var(--tu));}
  .ek-me-avatar{width:calc(34 * var(--tu));height:calc(34 * var(--tu));}
 }
+
+/* === V5 PLAYER-INCLUSIVE TURN ORDER STRIP === */
+.ek-turn-order {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  padding: 2px 8px 0; max-width: 100%; flex: 0 0 auto;
+}
+.ek-turn-order::-webkit-scrollbar { display: none; }
+.ek-to-chip {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 999px;
+  font-size: 9.5px; font-weight: 800; white-space: nowrap;
+  background: rgba(24, 14, 10, 0.84); border: 1px solid rgba(217, 178, 95, 0.42); color: #efe0c0;
+}
+.ek-to-chip.me { border-color: rgba(255, 224, 130, 0.88); color: #ffe799; }
+.ek-to-chip.active {
+  background: linear-gradient(180deg, #b87e20, #6d430a);
+  border-color: #fff0a8; color: #fff8de; box-shadow: 0 0 6px rgba(255, 214, 102, 0.65);
+}
+.ek-to-chip.dead { opacity: 0.42; text-decoration: line-through; }

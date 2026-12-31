@@ -1732,6 +1732,20 @@ function s2PaintSelf(el,raw,active){
     transform: scale(1);
   }
 }
+
+/* === V10 BAS2 COMPLIANCE: NO CIRCULAR SELF-PORTRAIT FRAME === */
+.s2-self-pic {
+  width: 24px !important;
+  height: 32px !important;
+  flex: 0 0 24px !important;
+  aspect-ratio: 3 / 4 !important;
+  border-radius: 4px !important;
+}
+.s2-self-pic img {
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  border-radius: 0 !important;
+}
 </style>
 </head>
 <body>

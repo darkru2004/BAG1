@@ -449,6 +449,26 @@ function render() {
   }
 
   // 상단 상대 슬롯 (Type B 사각 프로필)
+  let ekTo = document.getElementById('ek-turn-order');
+  if (!ekTo && oppsEl && oppsEl.parentNode) {
+    ekTo = document.createElement('div');
+    ekTo.id = 'ek-turn-order';
+    ekTo.className = 'ek-turn-order';
+    ekTo.setAttribute('aria-label', '차례 순서');
+    oppsEl.parentNode.insertBefore(ekTo, oppsEl);
+  }
+  if (ekTo) {
+    const orderList = (Array.isArray(s.order) && s.order.length) ? s.order : players.map(p => p.seat);
+    ekTo.innerHTML = orderList.map((st, idx) => {
+      const p = players.find(x => x.seat === st);
+      if (!p) return '';
+      const ps = P(s, st);
+      const isMe = st === mySeat;
+      const isAct = !isOver(s) && cur === st;
+      const nm = isMe ? '나' : nameOf(st);
+      return `<span class="ek-to-chip${isMe ? ' me' : ''}${isAct ? ' active' : ''}${ps.alive ? '' : ' dead'}">${idx + 1}.${nm}</span>`;
+    }).join('');
+  }
   const others = players.filter(p => p.seat !== mySeat);
   oppsEl.innerHTML = others.map(p => {
     const ps = P(s, p.seat);

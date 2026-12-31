@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>스플렌더 풀확장 — BAS2 CASE</title>
-<script type="application/json" id="ba-case-manifest">{"id":"splendor-full","nameKo":"스플렌더 풀확장","nameEn":"Splendor Full Expansion","version":"1.0.0","caseVersion":"0.1.1","uiRevision":24,"entry":"index.html","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"splendor-full","nameKo":"스플렌더 풀확장","nameEn":"Splendor Full Expansion","version":"1.0.0","caseVersion":"0.1.1","uiRevision":25,"entry":"index.html","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -3400,6 +3400,30 @@ html, body {
     height: 58px !important;
   }
 }
+
+/* === V25 PLAYER-INCLUSIVE TURN ORDER STRIP === */
+.turn-banner-wrap {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+.spl-turn-order {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%;
+  padding: 1px 4px;
+}
+.spl-turn-order::-webkit-scrollbar { display: none; }
+.spl-to-chip {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 999px;
+  font-size: 9.5px; font-weight: 800; white-space: nowrap;
+  background: rgba(34, 21, 12, 0.85); border: 1px solid rgba(217, 168, 78, 0.42); color: #e8d4ad;
+}
+.spl-to-chip.me { border-color: rgba(255, 224, 130, 0.88); color: #ffeaa0; }
+.spl-to-chip.active {
+  background: linear-gradient(180deg, #b87e20, #6d430a);
+  border-color: #fff0a8; color: #fff8de; box-shadow: 0 0 6px rgba(255, 214, 102, 0.65);
+}
 </style>
 </head>
 <body>
@@ -4941,6 +4965,19 @@ const ui = {
     // 3. Turn Banner Ribbon + Post 5-shield strip
     const banWrap = document.createElement('div');
     banWrap.className = 'turn-banner-wrap';
+    const splTo = document.createElement('div');
+    splTo.className = 'spl-turn-order';
+    splTo.setAttribute('aria-label', '차례 순서');
+    s.players.forEach((_, idx) => {
+      const pInfo = context.players[idx] || {};
+      const isMe = idx === seat;
+      const nm = isMe ? '나' : (pInfo.profile?.name || pInfo.character?.name || `상대${idx + 1}`);
+      const chip = document.createElement('span');
+      chip.className = 'spl-to-chip' + (isMe ? ' me' : '') + (idx === s.turn && !s.over ? ' active' : '');
+      chip.textContent = `${idx + 1}.${nm}`;
+      splTo.appendChild(chip);
+    });
+    banWrap.appendChild(splTo);
     const tb = document.createElement('div');
     tb.className = 'turn-banner';
     tb.style.backgroundImage = 'url("' + (ASSETS.turn_banner || '') + '")';

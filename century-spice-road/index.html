@@ -158,6 +158,36 @@ function s2PaintSelf(el,raw,active){
  #mountRoot .g-century-spice-road > div:last-child{display:contents;}
 }
 
+
+/* === V8 BAS2 COMPLIANCE: RECTANGULAR SELF-PIC + PLAYER-INCLUSIVE TURN ORDER STRIP === */
+.s2-self-pic {
+  width: 24px !important;
+  height: 32px !important;
+  flex: 0 0 24px !important;
+  aspect-ratio: 3 / 4 !important;
+  border-radius: 4px !important;
+}
+.s2-self-pic img {
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  border-radius: 0 !important;
+}
+.csr-turn-order {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+  margin-top: 2px; max-width: 100%;
+}
+.csr-turn-order::-webkit-scrollbar { display: none; }
+.csr-to-chip {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 999px;
+  font-size: 9.5px; font-weight: 700; white-space: nowrap;
+  background: rgba(20, 12, 8, 0.72); border: 1px solid rgba(217, 178, 95, 0.35); color: #e8dcc4;
+}
+.csr-to-chip.me { border-color: rgba(255, 224, 130, 0.78); color: #ffe7a0; }
+.csr-to-chip.active {
+  background: linear-gradient(180deg, rgba(160, 110, 32, 0.92), rgba(92, 58, 12, 0.95));
+  border-color: #ffe89e; color: #fff8de; box-shadow: 0 0 6px rgba(255, 214, 102, 0.55);
+}
 </style>
 </head>
 <body>
@@ -2499,7 +2529,7 @@ function mount(container, ctx = {}) {
 
   function render() {
     const me = state.players[meSeat];
-    headEl.innerHTML = `<div class="csr-title">CENTURY: SPICE ROAD · 센추리: 향신료의 길</div><div class="csr-sub">${state.players.length}인 · R${state.round} · 목표 ${state.targetCards}장</div>`;
+    const csrOrder = state.players.map(p => p.seat); const csrOrderHtml = csrOrder.map((st, idx) => { const p = state.players[st]; if (!p) return ""; const isMe = st === meSeat; const isCur = st === state.turn; const nm = isMe ? "나" : p.name; return `<span class="csr-to-chip${isMe ? " me" : ""}${isCur ? " active" : ""}">${idx+1}.${nm}</span>`; }).join(""); headEl.innerHTML = `<div class="csr-title">CENTURY: SPICE ROAD · 센추리: 향신료의 길</div><div class="csr-sub">${state.players.length}인 · R${state.round} · 목표 ${state.targetCards}장</div><div class="csr-turn-order" aria-label="차례 순서">${csrOrderHtml}</div>`;
     oppsEl.classList.toggle('csr-many', state.players.length >= 4);
     oppsEl.innerHTML = state.players.filter(o=>o.seat!==meSeat).map(o => {
       const moodKey = lastMood[o.seat] || 'neutral';
