@@ -578,6 +578,82 @@ function s2PaintSelf(el,raw,active){
  .action-bar{grid-column:2;grid-row:5;align-self:end;width:100%;padding:calc(10 * var(--tu));}
 }
 
+
+/* === V8 BAS2 COMPLIANCE: NO CIRCULAR PORTRAITS + BIGGER LANDSCAPE SCALE + REDUCED MOTION === */
+.opp-portrait-mask {
+  width: 16.5% !important;
+  max-width: 56px !important;
+  height: 82% !important;
+  aspect-ratio: 3 / 4 !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(217,180,104,0.55) !important;
+  background: linear-gradient(180deg, rgba(58,42,26,0.9), rgba(24,17,12,0.95)) !important;
+}
+.opp-portrait-mask img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  border-radius: 0 !important;
+}
+.s2-self-pic {
+  width: 24px !important;
+  height: 32px !important;
+  flex: 0 0 24px !important;
+  aspect-ratio: 3 / 4 !important;
+  border-radius: 4px !important;
+  background: linear-gradient(180deg, rgba(58,42,26,0.9), rgba(24,17,12,0.95)) !important;
+}
+.s2-self-pic img {
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  border-radius: 0 !important;
+}
+@media (min-width: 600px) and (min-height: 560px) {
+  .score-tray-inner .s2-self-pic {
+    width: calc(34 * var(--tu)) !important;
+    height: calc(45 * var(--tu)) !important;
+    flex-basis: calc(34 * var(--tu)) !important;
+  }
+}
+@media (min-width: 600px) and (min-height: 560px) and (orientation: landscape) {
+  #app {
+    --tu: min(calc(100vw / 1160), calc(100vh / 630)) !important;
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr) !important;
+    padding: 0 12px !important;
+    box-sizing: border-box !important;
+  }
+  .board-zone {
+    grid-template-columns: calc(146 * var(--tu)) minmax(0, 1fr) calc(102 * var(--tu)) !important;
+    gap: calc(12 * var(--tu)) !important;
+  }
+  .seals-wrap { width: calc(96 * var(--tu)) !important; }
+  .good-shelf { width: calc(138 * var(--tu)) !important; }
+  .good-shelf-tok { width: calc(34 * var(--tu)) !important; height: calc(34 * var(--tu)) !important; }
+  .market-tray-art {
+    width: min(100%, calc((100cqh - 20px) * 0.515625), calc(385 * var(--tu))) !important;
+  }
+  .bonus-item { width: calc(56 * var(--tu)) !important; height: calc(56 * var(--tu)) !important; }
+  .camel-medal { width: calc(64 * var(--tu)) !important; height: calc(64 * var(--tu)) !important; }
+  .deck-box { width: calc(70 * var(--tu)) !important; height: calc(105 * var(--tu)) !important; }
+  .score-tray-art { width: min(96%, calc(560 * var(--tu))) !important; }
+  .hand-zone {
+    grid-template-columns: minmax(0, 1fr) calc(104 * var(--tu)) !important;
+    gap: calc(10 * var(--tu)) !important;
+  }
+  .my-hand { height: calc(184 * var(--tu)) !important; padding-top: calc(12 * var(--tu)) !important; }
+  .hand-card {
+    width: calc(108 * var(--tu)) !important;
+    height: calc(162 * var(--tu)) !important;
+    margin-left: calc(-26 * var(--tu)) !important;
+  }
+  .hand-card:first-child { margin-left: 0 !important; }
+  .herd-pedestal { width: calc(100 * var(--tu)) !important; }
+  .action-bar { width: min(96%, calc(560 * var(--tu))) !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
 </style>
 </head>
 <body>

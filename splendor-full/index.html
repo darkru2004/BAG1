@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>스플렌더 풀확장 — BAS2 CASE</title>
-<script type="application/json" id="ba-case-manifest">{"id":"splendor-full","nameKo":"스플렌더 풀확장","nameEn":"Splendor Full Expansion","version":"1.0.0","caseVersion":"0.1.1","uiRevision":22,"entry":"index.html","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"splendor-full","nameKo":"스플렌더 풀확장","nameEn":"Splendor Full Expansion","version":"1.0.0","caseVersion":"0.1.1","uiRevision":24,"entry":"index.html","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -3223,6 +3223,183 @@ html, body {
   }
 }
 
+
+/* === V24 RESPONSIVE LANDSCAPE 2-COLUMN + MOBILE HAS-CITIES FIT (NO CLIP) === */
+@media (min-width: 860px) and (orientation: landscape) {
+  #game {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.52fr) minmax(300px, 0.88fr) !important;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto !important;
+    column-gap: 14px !important;
+    row-gap: 6px !important;
+    align-items: stretch !important;
+    justify-content: stretch !important;
+    max-width: 1520px !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    padding: max(6px, env(safe-area-inset-top)) 14px max(8px, env(safe-area-inset-bottom)) 14px !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+  #game > .setup-card {
+    grid-column: 1 / -1 !important;
+    grid-row: 1 / -1 !important;
+    align-self: center !important;
+    justify-self: center !important;
+  }
+  #game > .topbar {
+    grid-column: 1 / -1 !important;
+    grid-row: 1 !important;
+    margin: 0 !important;
+  }
+  #game > .opp-strip {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    margin: 0 !important;
+  }
+  #game > .turn-banner-wrap {
+    grid-column: 1 / -1 !important;
+    grid-row: 3 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+  }
+  #game > .board-mat,
+  #game > .board-mat.has-cities {
+    grid-column: 1 !important;
+    grid-row: 4 / 6 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 14px 16px !important;
+    gap: 6px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+  #game > .board-mat .goals-strip {
+    flex: 0 0 auto !important;
+    gap: 5px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  #game > .board-mat .noble-tile {
+    width: 58px !important;
+    height: 58px !important;
+  }
+  #game > .board-mat.has-cities .noble-tile {
+    width: 50px !important;
+    height: 50px !important;
+  }
+  #game > .board-mat.has-cities .city-tile {
+    width: 78px !important;
+    height: 56px !important;
+  }
+  #game > .board-mat .market-wrap {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    overflow: hidden !important;
+  }
+  #game > .board-mat .market-row {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: 100% !important;
+    align-items: stretch !important;
+    justify-items: center !important;
+    gap: 6px !important;
+  }
+  #game > .board-mat .market-row .card,
+  #game > .board-mat .market-row .deck-box {
+    height: 100% !important;
+    width: auto !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    aspect-ratio: 3 / 4 !important;
+    box-sizing: border-box !important;
+  }
+  #game > .gem-tray-v5 {
+    grid-column: 2 !important;
+    grid-row: 4 !important;
+    align-self: center !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+  }
+  #game > .gem-tray-v5 .gem-slots-v5 {
+    max-height: 112px !important;
+    padding: 10px 14px !important;
+  }
+  #game > .my-bar-v7 {
+    grid-column: 2 !important;
+    grid-row: 5 !important;
+    align-self: end !important;
+    width: 100% !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+  }
+}
+@media (max-width: 640px) and (max-height: 900px) {
+  #game > .board-mat.has-cities {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    padding: 10px 6px !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+  }
+  #game > .board-mat.has-cities .goals-strip {
+    gap: 3px !important;
+  }
+  #game > .board-mat.has-cities .noble-tile {
+    width: 44px !important;
+    height: 44px !important;
+  }
+  #game > .board-mat.has-cities .city-tile {
+    width: 68px !important;
+    height: 48px !important;
+  }
+  #game > .board-mat.has-cities .market-wrap {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    gap: 4px !important;
+  }
+  #game > .board-mat.has-cities .market-row {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    gap: 3px !important;
+  }
+  #game > .board-mat.has-cities .market-row .card,
+  #game > .board-mat.has-cities .market-row .deck-box {
+    height: 100% !important;
+    width: auto !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    aspect-ratio: 3 / 4 !important;
+  }
+  #game > .gem-tray-v5 .gem-slots-v5 {
+    max-height: 66px !important;
+    padding: 6px 10px !important;
+  }
+  #game > .my-bar-v7 {
+    padding: 8px 10px !important;
+  }
+  #game > .my-bar-v7 .portrait-box {
+    width: 44px !important;
+    height: 58px !important;
+  }
+}
 </style>
 </head>
 <body>

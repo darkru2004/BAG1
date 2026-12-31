@@ -25,7 +25,7 @@
   "protocolVersion": 1,
   "networkVersion": 1,
   "onlineBots": true,
-  "uiRevision": 4,
+  "uiRevision": 5,
   "cover": "assets/cover.png",
   "spine": "assets/spine.png"
 }
