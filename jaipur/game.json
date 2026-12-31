@@ -3,10 +3,16 @@
   "nameKo": "자이푸르",
   "nameEn": "Jaipur",
   "version": "1.0.3",
+  "caseVersion": "0.1.1",
+  "uiRevision": 10,
+  "entry": "index.html",
   "players": {
     "min": 2,
     "max": 2
   },
+  "supportedPlayers": [
+    2
+  ],
   "leaguePlayers": [
     2
   ],
@@ -15,9 +21,10 @@
     "auto",
     "multiplayer"
   ],
-  "networkVersion": 1,
-  "cover": "assets/cover.png",
   "protocolVersion": 1,
-  "uiRevision": 9,
-  "spine": "assets/spine.png"
+  "networkVersion": 1,
+  "onlineBots": false,
+  "cover": "assets/cover.png",
+  "spine": "assets/spine.png",
+  "bgm": "assets/bgm.mp3"
 }

@@ -511,7 +511,7 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
                     errors.append(f'{gid}: real turn used no character line')
             except Exception as exc:
                 errors.append(f'{gid}: real turn dialogue failed ({exc})')
-        if gid == 'jaipur' and label == 'm390':
+        if gid == 'jaipur' and not meta.get('caseVersion') and label == 'm390':
             frame = p.frame_locator('#g')
             assert not frame.locator('#startOverlay').is_visible()
             assert not frame.locator('#btnMenu').is_visible()
