@@ -2,7 +2,7 @@
   "id": "ticket-to-ride-nordic",
   "nameKo": "티켓 투 라이드: 북유럽",
   "nameEn": "Ticket to Ride: Nordic Countries",
-  "version": "0.10.25-s2",
+  "version": "0.10.26",
   "players": {
     "min": 2,
     "max": 3
@@ -20,6 +20,13 @@
   "cover": "assets/cover.png",
   "protocolVersion": 1,
   "spine": "assets/spine.png",
-  "uiRevision": 5,
-  "onlineBots": true
+  "uiRevision": 6,
+  "onlineBots": true,
+  "caseVersion": "0.1.1",
+  "entry": "index.html",
+  "supportedPlayers": [
+    2,
+    3
+  ],
+  "bgm": "assets/bgm.mp3"
 }
