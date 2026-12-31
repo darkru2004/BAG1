@@ -4,8 +4,8 @@
   "nameEn": "7 Wonders Duel",
   "title": "7 Wonders Duel",
   "titleKo": "세븐 원더스 듀얼",
-  "version": "1.0.1",
-  "uiRevision": 4,
+  "version": "1.0.2",
+  "uiRevision": 5,
   "entry": "index.html",
   "supportedPlayers": [
     2
@@ -27,5 +27,6 @@
   "onlineBots": false,
   "cover": "assets/cover.png",
   "spine": "assets/spine.png",
-  "bgm": "assets/bgm.mp3"
+  "bgm": "assets/bgm.mp3",
+  "caseVersion": "0.1.1"
 }

@@ -2732,6 +2732,313 @@ const NOFX = (() => {
 })();
 
 </script>
+<script id="ba-case-runtime">
+/* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
+(function(root,factory){
+  'use strict';
+  const api=factory();
+  if(typeof module==='object'&&module.exports) module.exports=api;
+  else Object.defineProperty(root,'BAS2Case',{value:api,writable:false,configurable:false});
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
+'use strict';
+const VERSION='0.1.1', PROTOCOL=1, PROD='https://darkru2004.github.io';
+const MAX_PACKET=60000, MAX_ACTION=12000, AUTO_LIMIT=150000, MAX_STEPS=50000;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const int=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
+const fail=m=>{throw new Error(m);};
+const bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
+function json(x){
+  // JSON is the engine boundary, not a lossy serialization of arbitrary JS.
+  const active=new Set();
+  function check(v){
+    if(v===null||typeof v==='string'||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v)))return;
+    if(typeof v!=='object'||active.has(v))fail('NON_JSON');
+    if(!Array.isArray(v)&&Object.getPrototypeOf(v)!==Object.prototype&&Object.getPrototypeOf(v)!==null)fail('NON_JSON_OBJECT');
+    active.add(v);
+    if(Array.isArray(v)){for(let i=0;i<v.length;i++){if(!own(v,i))fail('SPARSE_JSON');check(v[i]);}}
+    else for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))fail('UNSAFE_KEY');check(v[k]);}
+    active.delete(v);
+  }
+  check(x);return JSON.parse(JSON.stringify(x));
+}
+function frozen(x){if(x&&typeof x==='object'){Object.values(x).forEach(frozen);Object.freeze(x);}return x;}
+const copy=x=>frozen(json(x));
+function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=Math.imul(s^(s>>>15),1|s);t^=t+Math.imul(t^(t>>>7),61|t);return ((t^(t>>>14))>>>0)/4294967296;};}
+const modes=['competitive','solo','coop','auto','multiplayer'];
+function validateManifest(m){
+  if(!obj(m)||m.caseVersion!==VERSION||!/^[a-z0-9][a-z0-9-]{0,59}$/.test(m.id||'')||typeof m.nameKo!=='string'||!m.nameKo.trim()||typeof m.nameEn!=='string'||!m.nameEn.trim()||!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(m.version||'')||m.protocolVersion!==1||!int(m.uiRevision,1,1e9))fail('INVALID_MANIFEST');
+  const counts=m.supportedPlayers;
+  if(!Array.isArray(counts)||!counts.length||counts.some((x,i)=>!int(x,1,16)||(i&&x<=counts[i-1]))||m.players?.min!==counts[0]||m.players?.max!==counts.at(-1))fail('INVALID_PLAYER_COUNTS');
+  if(!Array.isArray(m.modes)||!m.modes.length||new Set(m.modes).size!==m.modes.length||m.modes.some(x=>!modes.includes(x))||!m.modes.some(x=>['competitive','solo','coop'].includes(x)))fail('INVALID_MODES');
+  if(m.modes.includes('solo')&&!counts.includes(1))fail('SOLO_COUNT');
+  if(m.modes.includes('competitive')&&!counts.some(x=>x>=2))fail('COMPETITIVE_COUNT');
+  const league=m.leaguePlayers;
+  if(!Array.isArray(league)||new Set(league).size!==league.length||league.some(x=>!counts.includes(x)||!int(x,2,10))||Boolean(league.length)!==m.modes.includes('auto')||(league.length&&!m.modes.includes('competitive')))fail('INVALID_LEAGUE');
+  if(typeof m.onlineBots!=='boolean'||(m.modes.includes('multiplayer')?(m.networkVersion!==1||!m.modes.includes('competitive')||!counts.some(n=>n>=2&&(n<=4||m.onlineBots))):m.onlineBots||m.networkVersion!=null))fail('INVALID_ONLINE');
+  if(m.modes.includes('multiplayer')&&counts.some(n=>n>=3)&&!m.onlineBots)fail('MIXED_ONLINE_REQUIRED');
+  return copy(m);
+}
+const validName=x=>Array.from(String(x??'').replace(/[<>&"'`\x00-\x1f\x7f]/g,'').trim()).slice(0,16).join('');
+const image=(v,max)=>typeof v==='string'&&v.length<=max&&/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:null;
+function roster(raw,online,auto){
+  if(!Array.isArray(raw))fail('INVALID_ROSTER');
+  const ids=new Set();
+  return raw.map((p,i)=>{
+    if(!obj(p)||p.seat!==i||!['human','ai'].includes(p.type))fail('INVALID_SEAT');
+    if(p.type==='human'){
+      if(p.character!==null&&p.character!==undefined)fail('HUMAN_CHARACTER');
+      return {seat:i,type:'human',character:null,profile:{name:validName(p.profile?.name)||('참가자 '+(i+1)),portrait:image(p.profile?.portrait,online?12000:180000)}};
+    }
+    const c=p.character;
+    if(!obj(c)||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(c.id||'')||ids.has(c.id)||!int(c.skill,1,10))fail('INVALID_AI');
+    ids.add(c.id);
+    const traits={};for(const k of ['aggression','risk','patience','bluff'])traits[k]=int(c.traits?.[k],0,10)?c.traits[k]:5;
+    const lines={};for(const [k,v] of Object.entries(c.lines||{}))if(/^[a-zA-Z0-9_-]{1,40}$/.test(k)&&Array.isArray(v))lines[k]=v.filter(x=>typeof x==='string').slice(0,100).map(x=>x.slice(0,1000));
+    const expressions={};if(!auto)for(const k of ['neutral','thinking','happy','surprised','defeated']){const v=image(c.expressions?.[k],24*1024*1024);if(v)expressions[k]=v;}
+    return {seat:i,type:'ai',character:{id:c.id,name:validName(c.name)||'AI',skill:c.skill,traits,lines,portrait:auto?null:image(c.portrait,24*1024*1024),expressions}};
+  });
+}
+function parseStart(meta,p,local=false){
+  if(!obj(p)||typeof p.matchId!=='string'||!p.matchId||p.matchId.length>200||p.gameId!==meta.id||p.gameVersion!==meta.version||!['play','auto','multiplayer'].includes(p.mode)||!int(p.seed,0,0xffffffff))fail('INVALID_START');
+  const mode=p.mode,online=mode==='multiplayer',auto=mode==='auto';
+  if(!local&&mode!=='play'&&!meta.modes.includes(mode))fail('UNSUPPORTED_MODE');
+  const players=roster(p.players,online,auto),n=players.length,humans=players.filter(x=>x.type==='human').map(x=>x.seat);
+  if(!meta.supportedPlayers.includes(n))fail('INVALID_PLAYER_COUNT');
+  const options=p.options==null?{}:json(p.options);
+  if(!obj(options)||bytes(options)>32768)fail('INVALID_OPTIONS');
+  const variant=online||auto?'competitive':options.variant??(meta.modes.includes('competitive')&&n>=2?'competitive':meta.modes.includes('solo')&&n===1?'solo':'coop');
+  if(!['competitive','solo','coop'].includes(variant)||!meta.modes.includes(variant)||(variant==='solo'&&n!==1)||(variant==='competitive'&&n<2))fail('INVALID_VARIANT');
+  let seat=humans[0]??0;
+  if(auto){if(humans.length||!meta.leaguePlayers.includes(n))fail('INVALID_AUTO_ROSTER');}
+  else if(online){
+    if(local||!meta.modes.includes('multiplayer')||p.network?.version!==1||p.network.hostSeat!==0||!humans.includes(p.network.seat)||humans.length<2||humans.length>4||humans.some((x,i)=>x!==i)||(humans.length!==n&&!meta.onlineBots))fail('INVALID_ONLINE_ROSTER');
+    seat=p.network.seat;if(seat!==0&&p.seed!==0)fail('GUEST_SEED_FORBIDDEN');
+  }else if(!humans.length||(!local&&humans.length!==1))fail('INVALID_HUMAN_ROSTER');
+  if(!online&&!auto&&!local&&p.network!=null)fail('UNEXPECTED_NETWORK');
+  return {matchId:p.matchId,mode,variant,seed:p.seed,players:copy(players),humans:copy(humans),seat,options:copy(options),rematchAllowed:!online&&!auto&&p.rematchAllowed===true,exitAllowed:!online&&!auto&&p.exitAllowed===true,local};
+}
+function resultBody(raw,n,competition){
+  if(!obj(raw))fail('INVALID_RESULT');
+  if(competition){
+    const a=raw.ranking;
+    if(!Array.isArray(a)||a.length!==n||new Set(a.map(x=>x?.seat)).size!==n||a.some(x=>!int(x?.seat,0,n-1)||!int(x?.rank,1,n)||(x.score!==null&&!Number.isFinite(x.score))))fail('INVALID_RANKING');
+    const sorted=a.map(x=>x.rank).sort((a,b)=>a-b);
+    if(sorted.some(x=>x!==sorted.indexOf(x)+1))fail('INVALID_TIE_RANK');
+    return {ranking:a.map(x=>({seat:x.seat,rank:x.rank,score:x.score})).sort((a,b)=>a.seat-b.seat)};
+  }
+  const r=raw.result;
+  if(!r||!['win','lose','draw','completed'].includes(r.outcome)||(r.score!==null&&!Number.isFinite(r.score)))fail('INVALID_COOP_RESULT');
+  return {result:{outcome:r.outcome,score:r.score}};
+}
+function publicPacket(v){
+  const q=json(v);if(bytes(q)>MAX_PACKET)fail('SNAPSHOT_TOO_LARGE');
+  // Defense in depth: the game's view() is still responsible for hidden information.
+  function inspect(x){if(typeof x==='string'&&/^data:(?:image|audio|video)\//i.test(x))fail('BINARY_IN_PACKET');if(x&&typeof x==='object')for(const [k,y] of Object.entries(x)){if(/^(?:seed|rng|rngSeed|rngState|privateState|fullState)$/i.test(k))fail('PRIVATE_KEY_IN_PACKET');inspect(y);}}
+  inspect(q);return q;
+}
+function createController({manifest,engine,ui={},emit=()=>{},clock=()=>Date.now(),schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),limits={}}){
+  const meta=validateManifest(manifest);
+  for(const k of ['create','actors','view','validateAction','apply','chooseAction','result'])if(typeof engine?.[k]!=='function')fail('MISSING_ENGINE_'+k);
+  let ctx=null,state=null,revision=0,phase='idle',startedAt=0,packet=null,resultSent=false,acked=false,job=null,generation=0,remote=null,waiting=false,seq=0,error=null,steps=0,networkOnline=false,peerStatus=new Map(),lastIds=new Map(),visibleSeat=0;
+  const stepLimit=limits.maxSteps??MAX_STEPS,autoMs=limits.autoMs??AUTO_LIMIT,aiDelay=limits.aiDelay??800;
+  const output=(type,payload)=>{if(!ctx?.local)emit({type,protocolVersion:1,payload});};
+  const stop=()=>{if(job!==null){cancel(job);job=null;}generation++;};
+  const authority=()=>ctx?.mode!=='multiplayer'||ctx.seat===0;
+  const info=()=>ctx?Object.freeze({matchId:ctx.matchId,mode:ctx.mode,variant:ctx.variant,players:ctx.players,seat:visibleSeat,options:ctx.options,local:ctx.local,network:ctx.mode==='multiplayer'?Object.freeze({online:networkOnline}):null,rematchAllowed:ctx.rematchAllowed,exitAllowed:ctx.exitAllowed,phase,revision,acked,waiting,error:error?copy(error):null}):null;
+  function report(code,message){error={code,message:String(message).slice(0,150)};try{ui.onError?.(copy(error),info());}catch(e){console.error('BAS2 UI onError',e);}}
+  function fatal(code,e){stop();phase='error';const message=e?.message||String(e);report(code,message);if(ctx)output('ERROR',{matchId:ctx.matchId,...error});ui.onStatus?.(info());}
+  function later(fn,ms){if(job!==null)return;const token=generation;job=schedule(()=>{job=null;if(token!==generation)return;try{fn();}catch(e){fatal('ENGINE_ERROR',e);}},ms);}
+  function getActors(){if(phase==='completed')return [];const a=engine.actors(copy(state));if(!Array.isArray(a)||!a.length||new Set(a).size!==a.length||a.some(x=>!int(x,0,ctx.players.length-1)))fail('INVALID_ACTORS');return a;}
+  function viewFor(seat,a=getActors()){
+    const projection=json(engine.view(copy(state),seat));
+    if(!obj(projection))fail('INVALID_VIEW');
+    const legal=typeof engine.legalActions==='function'&&a.includes(seat)?json(engine.legalActions(copy(state),seat)):null;
+    if(legal!==null&&!Array.isArray(legal))fail('INVALID_LEGAL_ACTIONS');
+    return {revision,actors:[...a],view:projection,legalActions:legal,completion:packet};
+  }
+  function currentView(){if(!ctx||phase==='idle'||phase==='error')return null;if(!authority())return remote?copy(remote):null;return copy(viewFor(visibleSeat));}
+  function notifyUI(){if(ctx?.mode==='auto')return;ui.onStatus?.(info());const v=currentView();if(v)ui.render?.(v,info(),controls);}
+  function send(to,data){
+    if(ctx.mode!=='multiplayer'||!ctx.humans.includes(to)||to===ctx.seat)fail('INVALID_NET_TARGET');
+    const p={matchId:ctx.matchId,to,data:publicPacket(data)};
+    if(bytes(p)>MAX_PACKET)fail('NET_PACKET_TOO_LARGE');
+    output('NET_SEND',p);
+  }
+  function publish(to=null){
+    if(ctx.mode!=='multiplayer'||!authority()||!state)return;
+    const a=getActors();
+    for(const seat of ctx.humans)if(seat!==0&&(to===null||to===seat))send(seat,{kind:'snapshot',snapshot:viewFor(seat,a)});
+  }
+  function complete(){
+    const raw=engine.result(copy(state),copy({variant:ctx.variant,players:ctx.players.map(p=>({seat:p.seat,type:p.type}))}));
+    if(raw===null)return false;
+    const body=resultBody(raw,ctx.players.length,ctx.variant==='competitive');
+    packet=copy({matchId:ctx.matchId,gameId:meta.id,gameVersion:meta.version,status:'completed',durationMs:Math.max(0,Math.round(clock()-startedAt)),...body});
+    phase='completed';stop();return true;
+  }
+  function emitResult(){if(packet&&!resultSent){resultSent=true;output('RESULT',packet);}}
+  function accept(seat,action,rev){
+    if(!authority()||phase!=='running'||rev!==revision||!getActors().includes(seat))return false;
+    let a;try{a=json(action);if(bytes(a)>MAX_ACTION)return false;}catch{return false;}
+    try{if(engine.validateAction(copy(state),seat,copy(a))!==true)return false;}catch{return false;}
+    const next=json(engine.apply(copy(state),seat,copy(a)));
+    if(!obj(next))fail('INVALID_NEXT_STATE');if(steps>=stepLimit)fail('ACTION_LIMIT');
+    state=next;revision++;steps++;return true;
+  }
+  function afterChange(){
+    if(!complete())getActors();
+    publish();emitResult();notifyUI();if(phase==='running')pump();
+  }
+  function choose(seat,test=false){
+    const v=viewFor(seat);
+    const random=rng((ctx.seed^Math.imul(revision+1,0x9e3779b9)^Math.imul(seat+1,0x85ebca6b))>>>0);
+    const c=ctx.players[seat].character;
+    return engine.chooseAction(copy(v),Object.freeze({seat,character:c?copy({id:c.id,name:c.name,skill:c.skill,traits:c.traits}):null,skill:c?.skill??5,random,options:copy(ctx.options),test}));
+  }
+  function botSeat(){return getActors().find(s=>ctx.players[s].type==='ai');}
+  function pump(){
+    if(phase!=='running'||!authority())return;
+    if(ctx.mode==='auto'){
+      later(()=>{
+        for(let i=0;i<64&&phase==='running';i++){
+          if(clock()-startedAt>autoMs)fail('AUTO_TIMEOUT');
+          const seat=botSeat();if(seat===undefined)fail('AUTO_HUMAN_WAIT');
+          if(!accept(seat,choose(seat),revision))fail('AI_ILLEGAL_ACTION');
+          if(complete()){emitResult();return;}
+        }
+        if(phase==='running')pump();
+      },0);return;
+    }
+    if(botSeat()===undefined)return;
+    later(()=>{const seat=botSeat();if(seat===undefined)return;if(!accept(seat,choose(seat),revision))fail('AI_ILLEGAL_ACTION');afterChange();},aiDelay);
+  }
+  function start(p,local=false){
+    // Managed iframe is one match. Exact duplicate START = no-op, another match = reject.
+    if(ctx&&!ctx.local){if(p.matchId===ctx.matchId){return false;}report('ACTIVE_MATCH','새 경기는 아카이브에서 실행해야 합니다.');return false;}
+    let next;
+    try{next=parseStart(meta,p,local);}catch(e){const id=typeof p?.matchId==='string'?p.matchId:null;if(!local&&id)emit({type:'ERROR',protocolVersion:1,payload:{matchId:id,code:'INVALID_START',message:String(e.message).slice(0,150)}});report('INVALID_START',e.message);return false;}
+    stop();ctx=next;state=null;revision=0;packet=null;remote=null;steps=0;startedAt=clock();resultSent=false;acked=false;waiting=false;error=null;seq=0;lastIds.clear();peerStatus.clear();networkOnline=false;visibleSeat=ctx.seat;
+    phase=authority()?'running':'syncing';
+    try{
+      if(authority()){
+        // Only creation sees seed. The guest never constructs authoritative state.
+        const creation=copy({seed:ctx.seed,mode:ctx.mode,variant:ctx.variant,options:ctx.options,players:ctx.players.map(p=>({seat:p.seat,type:p.type,character:p.character?{id:p.character.id,skill:p.character.skill,traits:p.character.traits}:null}))});
+        state=json(engine.create(creation));if(!obj(state))fail('INVALID_STATE');
+        if(ctx.mode==='auto'){if(complete())emitResult();else pump();}
+        else afterChange();
+      }else{notifyUI();send(0,{kind:'sync'});}
+    }catch(e){fatal('ENGINE_ERROR',e);}
+    return true;
+  }
+  function submit({seat=visibleSeat,action,revision:rev}={}){
+    if(!ctx||phase!=='running'||waiting||!ctx.humans.includes(seat)||(!ctx.local&&seat!==ctx.seat)||rev!==revision)return false;
+    try{
+      if(!authority()){
+        if(!remote?.actors.includes(seat)||!networkOnline)return false;
+        const a=publicPacket(action);if(bytes(a)>MAX_ACTION)return false;
+        waiting=true;send(0,{kind:'action',id:rev+':'+(++seq),revision:rev,action:a});notifyUI();return true;
+      }
+      if(!accept(seat,action,rev))return false;
+      afterChange();return true;
+    }catch(e){fatal('ENGINE_ERROR',e);return false;}
+  }
+  function receiveNet(p){
+    if(ctx.mode!=='multiplayer'||!ctx.humans.includes(p.from)||p.from===ctx.seat||!obj(p.data))return;
+    try{
+      const d=publicPacket(p.data);
+      if(authority()){
+        if(d.kind==='sync'){publish(p.from);return;}
+        if(d.kind!=='action')return;
+        // Server-authenticated sender is the only seat authority. Never trust a seat field in data.
+        if(typeof d.id!=='string'||!/^\d{1,15}:\d{1,15}$/.test(d.id)||!d.id.startsWith(revision+':')||lastIds.get(p.from)===d.id||d.revision!==revision){publish(p.from);return;}
+        try{if(!accept(p.from,d.action,d.revision)){publish(p.from);return;}lastIds.set(p.from,d.id);afterChange();}catch(e){fatal('ENGINE_ERROR',e);}return;
+      }
+      if(p.from!==0||d.kind!=='snapshot')return;
+      const v=d.snapshot;
+      if(!obj(v)||!int(v.revision,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(v.actors)||v.actors.some(s=>!int(s,0,ctx.players.length-1))||!obj(v.view)||(v.legalActions!==null&&!Array.isArray(v.legalActions))||v.revision<revision)return;
+      if(packet&&(!v.completion||JSON.stringify(packet)!==JSON.stringify(v.completion)))return;
+      if(v.completion){
+        const q=v.completion;
+        if(q.matchId!==ctx.matchId||q.gameId!==meta.id||q.gameVersion!==meta.version||q.status!=='completed'||!Number.isFinite(q.durationMs)||q.durationMs<0)return;
+        if(v.actors.length)return;
+        resultBody(q,ctx.players.length,true);
+        packet=copy(q);phase='completed';
+      }else {if(!v.actors.length)return;phase='running';}
+      remote=copy(v);revision=v.revision;waiting=false;emitResult();notifyUI();
+    }catch(e){report('NET_PACKET_REJECTED',e.message);}
+  }
+  function receiveStatus(p){
+    if(ctx.mode!=='multiplayer')return;
+    const before=networkOnline;if(typeof p.online==='boolean')networkOnline=p.online;
+    let changed=false;
+    for(const item of Array.isArray(p.seats)?p.seats:[]){
+      if(!ctx.humans.includes(item?.seat)||typeof item.online!=='boolean')continue;
+      const val=item.online&&item.compatible!==false;
+      if(peerStatus.get(item.seat)!==val){peerStatus.set(item.seat,val);if(val&&item.seat!==ctx.seat){changed=true;if(authority())publish(item.seat);}}
+    }
+    if(!authority()&&networkOnline&&(!before||changed)){waiting=false;send(0,{kind:'sync'});}
+    if(authority()&&networkOnline&&!before)publish();
+    if(!networkOnline)waiting=false;
+    notifyUI();
+  }
+  function receive(m){
+    if(!obj(m)||m.protocolVersion!==1||!obj(m.payload))return;
+    const p=m.payload;
+    if(m.type==='START'){start(p);return;}
+    if(!ctx||ctx.local||p.matchId!==ctx.matchId)return;
+    if(m.type==='ACK'&&packet&&resultSent){acked=true;notifyUI();}
+    else if(m.type==='NET_RECEIVE'&&['running','syncing','completed'].includes(phase))receiveNet(p);
+    else if(m.type==='NET_STATUS')try{receiveStatus(p);}catch(e){report('NETWORK_ERROR',e.message);}
+    else if(m.type==='NET_ERROR'){waiting=false;report('NETWORK_ERROR',p.message||p.code||'연결 오류');ui.onStatus?.(info());}
+  }
+  function localStart({seed,players,options={}}={}){
+    if(ctx&&!ctx.local)return false;
+    const s=seed===undefined?Math.floor(Math.random()*0x100000000):seed;
+    return start({matchId:'local-'+clock()+'-'+(++generation),gameId:meta.id,gameVersion:meta.version,mode:'play',seed:s,players,options},true);
+  }
+  function request(type){if(!ctx||ctx.local||!acked||phase!=='completed'||!(type==='REMATCH'?ctx.rematchAllowed:ctx.exitAllowed))return false;output(type,{matchId:ctx.matchId,gameId:meta.id});return true;}
+  const controls=Object.freeze({
+    submit,startLocal:localStart,rematch:()=>request('REMATCH'),exit:()=>request('EXIT'),
+    inspect:()=>({view:currentView(),context:info()}),
+    setLocalSeat(seat){if(!ctx?.local||!ctx.humans.includes(seat))return false;visibleSeat=seat;notifyUI();return true;},
+    retryResult(){if(!packet||acked||ctx.local)return false;output('RESULT',packet);return true;},
+    // Browser wrapper exposes this only in local archive-owned test harness.
+    _testStep(){if(!ctx||phase!=='running'||waiting)return false;const v=currentView();const seat=visibleSeat;if(!ctx.humans.includes(seat)||!v?.actors.includes(seat))return false;
+      const random=rng((Math.imul(revision+1,0x9e3779b9)^seat)>>>0);
+      const action=engine.chooseAction(v,Object.freeze({seat,character:null,skill:5,random,options:copy(ctx.options),test:true}));
+      return submit({seat,action,revision});}
+  });
+  return Object.freeze({receive,controls,ready:()=>emit({type:'READY',protocolVersion:1,payload:{gameId:meta.id,gameVersion:meta.version,...(meta.modes.includes('multiplayer')?{networkVersion:1}:{})}}),destroy:stop});
+}
+function attach({engine,ui,standalone}={}){
+  if(typeof window==='undefined'||typeof document==='undefined')fail('BROWSER_REQUIRED');
+  if(typeof ui?.render!=='function'||typeof standalone!=='function')fail('MISSING_UI_OR_STANDALONE');
+  const tag=document.getElementById('ba-case-manifest');if(!tag)fail('CASE_MANIFEST_MISSING');
+  const manifest=JSON.parse(tag.textContent);
+  let origin=null;
+  if(window.parent!==window){try{const p=window.parent.location.origin;if(p===PROD||(/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(p)&&p===location.origin))origin=p;}catch{try{if(new URL(document.referrer).origin===PROD)origin=PROD;}catch{/* other cross-origin previews are standalone */}}}
+  const w=window,managed=!!origin;
+  let controller;
+  const emit=m=>{if(managed)w.parent.postMessage(m,origin);};
+  // Engine/UI never get access to the transport. Remove the test helper from UI controls.
+  const publicUI={...ui,render:(v,c)=>ui?.render?.(v,c,publicControls)};
+  controller=createController({manifest,engine,ui:publicUI,emit});
+  const {_testStep,...clean}=controller.controls;
+  const publicControls=Object.freeze({...clean,startLocal:(p)=>managed?false:clean.startLocal(p)});
+  if(managed){
+    w.addEventListener('message',e=>{if(e.source===w.parent&&e.origin===origin)controller.receive(e.data);});
+    controller.ready();
+  }else standalone(publicControls);
+  if(/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(location.origin)&&new URL(location.href).searchParams.get('baCaseTest')==='1'){
+      Object.defineProperty(w,'__BAS2_CASE_TEST__',{value:Object.freeze({step:_testStep,inspect:clean.inspect,managed,startLocal:publicControls.startLocal}),configurable:false});
+  }
+  return publicControls;
+}
+return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
+});
+</script>
+<script type="application/json" id="ba-case-manifest">{"id":"7-wonders-duel","nameKo":"세븐 원더스 듀얼","nameEn":"7 Wonders Duel","title":"7 Wonders Duel","titleKo":"세븐 원더스 듀얼","version":"1.0.2","uiRevision":5,"entry":"index.html","supportedPlayers":[2],"leaguePlayers":[2],"players":{"min":2,"max":2},"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3","caseVersion":"0.1.1"}</script>
 </head>
 <body>
 <div id="app">
@@ -10236,7 +10543,7 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
     const uri = CZ_UI.buttons && CZ_UI.buttons[key];
     if (!el || !uri) return false;
     el.className = ('cz-btn-img ' + cls).trim();
-    el.innerHTML = `<img src="${uri}" alt="${alt || key}" draggable="false">`;
+    el.innerHTML = `<img src=${JSON.stringify(uri)} alt="${alt || key}" draggable="false">`;
     return true;
   }
   setCzButtonImg(document.getElementById('btn-menu'), 'menu', '', '메뉴');
@@ -10394,133 +10701,41 @@ exports["chooseAction"] = chooseAction; exports["baseline"] = baseline;
   }
   updateBgmChip();
 
-  // === V2.5 BAS2 PROTOCOL + PHASE 1.5 ONLINE MULTIPLAYER GUARDRAILS ===
+  // === BAS2 CASE 0.1.1 STATE & VIEW HELPERS ===
   let humanSeats = [0], netMode = false, mySeat = 0, remoteView = null, matchStart = 0;
   let seatOnlineMap = { 0: true, 1: true };
   let isHostOnline = true, resultEmittedForMatch = null, lastNetError = null;
   let parentOrigin = null, rematchAllowed = false, resultAck = false, roster = [];
+  let __caseControls = null, __caseSnapshot = null, __caseContext = null;
+  let __caseLastMatch = null, __caseLastRev = -1, __caseEndShown = false;
   const PORTRAIT_ONLINE_MAX_LEN = 12000;
-  const GAME_VERSION = '1.0.1';
+  const GAME_VERSION = '1.0.2';
+  function baManaged() { return !!(__caseContext && __caseContext.mode !== 'standalone'); }
   function sanitizeOnlinePortrait(uri) {
     return typeof uri === 'string' && (!netMode || uri.length <= PORTRAIT_ONLINE_MAX_LEN) ? uri : null;
   }
-  function sendParentMsg(type, payload) {
-    if (window.parent !== window) window.parent.postMessage({ type, protocolVersion: 1, networkVersion: 1, payload }, parentOrigin || '*');
-  }
-  function sendNet(to, data) {
-    if (!netMode || !humanSeats.includes(to) || to === mySeat) return;
-    sendParentMsg('NET_SEND', { matchId: currentMatchId, to, data });
-  }
-  function sendNetToHumans(data, excludeSeat = null) {
-    for (const seat of humanSeats) if (seat !== excludeSeat) sendNet(seat,data);
-  }
-  function publishView() {
-    if(netMode && mySeat===0 && state) sendNet(1,{kind:'snapshot',view:seven.view(state,1)});
-  }
-  function rawView() { return netMode && mySeat===1 ? remoteView : (state ? seven.view(state,mySeat) : null); }
+  function sendParentMsg() {}
+  function sendNet() {}
+  function sendNetToHumans() {}
+  function publishView() {}
+  function rawView() { return remoteView; }
   function uiView() {
-    const v=rawView(); if(!v || mySeat===0) return v;
-    const g=v.game;
-    return {...v, actor:v.actor===null?null:1-v.actor,
-      result:v.result?{...v.result,winner:v.result.winner===null?null:1-v.result.winner}:null,
-      game:{...g,players:[g.players[1],g.players[0]],scores:[g.scores[1],g.scores[0]],military:-g.military,loot:[g.loot[1],g.loot[0]]}};
-  }
-  function submitLocal(action) {
-    if(netMode && mySeat===1) {
-      const v=rawView(); if(!v || v.actor!==1 || !v.legalActions.some(a=>JSON.stringify(a)===JSON.stringify(action)))return false;
-      sendNet(0,{kind:'action',revision:v.revision,action});
-      return true;
-    }
-    return applyAction(0,action);
-  }
-  function emitResultOnce() {
-    const v=rawView(); if (!v?.result || !currentMatchId || resultEmittedForMatch===currentMatchId) return;
-    resultEmittedForMatch=currentMatchId;
-    const winner=v.result.winner;
-    sendParentMsg('RESULT',{
-      gameId:'7-wonders-duel', gameVersion:GAME_VERSION, matchId:currentMatchId,
-      status:'completed',durationMs:Math.max(0,Date.now()-matchStart),
-      ranking:[0,1].map(seat=>({seat,rank:winner===null||winner===seat?1:2,score:v.game.scores[seat].total}))
-    });
-  }
-  function runAutoMatch() {
-    // Reuse the supplied engine and evaluator for every seat. No animation or timers.
-    for(let turn=0;turn<500&&!state.result;turn++){
-      const seat=seven.actor(state), legal=seven.legalActions(state,seat);
-      if(!legal.length)throw Error('No legal action in automatic match');
-      const pick=pickAI(seat,legal);
-      const r=seven.dispatch(state,{seat,revision:state.revision,action:pick});
-      if(!r.ok)throw Error(r.error); state=r.state;
-    }
-    if(!state.result)throw Error('Automatic match exceeded action limit');
-    emitResultOnce();
-  }
-  window.addEventListener('message', (ev)=>{
-    if(ev.source!==window.parent||window.parent===window)return;
-    const msg=ev.data,p=msg?.payload;
-    if(msg?.protocolVersion!==1||!p)return;
-    if(parentOrigin && ev.origin!==parentOrigin)return;
-    if(msg.type==='START'){
-      if(!p.matchId||p.gameId!=='7-wonders-duel'||p.gameVersion!==GAME_VERSION||p.matchId===currentMatchId)return;
-      parentOrigin=ev.origin;
-      if(!Array.isArray(p.players)||p.players.length!==2){
-        sendParentMsg('NET_ERROR',{matchId:p.matchId,code:'INVALID_PLAYER_COUNT',max:GAME_MAX_PLAYERS,got:p.players?.length});return;
-      }
-      clearTimeout(aiTimer);currentMatchId=p.matchId;matchStart=Date.now();resultEmittedForMatch=null;resultAck=false;
-      roster=p.players;rematchAllowed=!!p.rematchAllowed;
-      isAutoMode=p.mode==='auto';netMode=p.mode==='multiplayer';mySeat=netMode?p.network?.seat:0;
-      if(mySeat!==0&&mySeat!==1){sendParentMsg('NET_ERROR',{matchId:p.matchId,message:'Invalid local seat'});return;}
-      humanSeats=p.players.filter(x=>x.type==='human').map(x=>x.seat);
-      const hp=roster.find(x=>x.seat===mySeat),ap=roster.find(x=>x.seat===1-mySeat);
-      if(hp?.profile)humanProfileData={name:hp.profile.name||'나',portrait:sanitizeOnlinePortrait(hp.profile.portrait)};
-      if(ap?.character)aiProfileData={...ap.character,expressions:ap.character.expressions||{}};
-      else if(ap?.profile)aiProfileData={name:ap.profile.name||'상대',portrait:sanitizeOnlinePortrait(ap.profile.portrait),expressions:{}};
-      remoteView=null;selectedSlot=null;closeModal();syncBgmState();
-      if(netMode&&mySeat===1){
-        state=null;document.getElementById('age-tag').textContent='동기화 대기';
-        sendNet(0,{kind:'sync'});return;
-      }
-      try{startNewGame(p.seed);}catch(e){sendParentMsg('ERROR',{matchId:currentMatchId,message:String(e.message||e)});}
-    }else if(p.matchId!==currentMatchId){return;}
-    else if(msg.type==='NET_STATUS'&&netMode){
-      if(typeof p.online==='boolean')isHostOnline=p.online;
-      if(Array.isArray(p.seats))for(const x of p.seats)if(typeof x.online==='boolean')seatOnlineMap[x.seat]=x.online;
-      if(p.online===true){if(mySeat===1)sendNet(0,{kind:'sync'});else publishView();}
-    }else if(msg.type==='NET_RECEIVE'&&netMode&&humanSeats.includes(p.from)&&p.from!==mySeat){
-      const d=p.data;if(!d)return;
-      if(mySeat===0&&p.from===1){
-        if(d.kind==='sync'){publishView();return;}
-        if(d.kind==='action'){
-          if(d.revision!==state?.revision||seven.actor(state)!==1){publishView();return;}
-          if(!applyAction(1,d.action))publishView();
-        }
-      }else if(mySeat===1&&p.from===0&&d.kind==='snapshot'){
-        const v=d.view;
-        if(!v||!Number.isInteger(v.revision)||!v.game||!Array.isArray(v.legalActions)|| (remoteView&&v.revision<remoteView.revision))return;
-        const newResult=!!v.result&&!remoteView?.result;remoteView=v;state=v;
-        selectedSlot=null;closeModal();render();
-        if(newResult){stopBgmOnGameEnd();emitResultOnce();showEndModal();}
-      }
-    }else if(msg.type==='NET_ERROR'){lastNetError=p;toast('연결 오류: '+(p.message||p.code||'unknown'));}
-    else if(msg.type==='ACK'){resultAck=true;}
-  });
-  sendParentMsg('READY',{gameId:'7-wonders-duel',gameVersion:GAME_VERSION,networkVersion:1,maxPlayers:GAME_MAX_PLAYERS});
-
-  // BAS2 V2.5 minimal network adapter hook
-  if ((location.hash || '').includes('ba_network=1')) {
-    window.BAStandaloneNetwork = {
-      version: 1,
-      maxPlayers: GAME_MAX_PLAYERS,
-      viewFor: (st, seat) => seven.view(st, seat),
-      humanSeats: () => [...humanSeats],
-      sendToHumans: sendNetToHumans,
-      onlineState: () => ({ host: isHostOnline, seats: { ...seatOnlineMap } }),
-      mount: () => ({ replacePlayer: () => {}, destroy: () => {} }),
-      status: () => ({ host: isHostOnline, seats: { ...seatOnlineMap }, lastError: lastNetError }),
-      setRetry: () => {},
-      destroy: () => {}
+    const v = rawView(); if (!v || mySeat === 0) return v;
+    const g = v.game;
+    return {
+      ...v,
+      actor: v.actor === null ? null : 1 - v.actor,
+      result: v.result ? { ...v.result, winner: v.result.winner === null ? null : 1 - v.result.winner } : null,
+      game: { ...g, players: [g.players[1], g.players[0]], scores: [g.scores[1], g.scores[0]], military: -g.military, loot: [g.loot[1], g.loot[0]] }
     };
   }
+  function submitLocal(action) {
+    if (!__caseControls || !__caseSnapshot) return false;
+    const ok = __caseControls.submit({ action, revision: __caseSnapshot.revision });
+    if (!ok) toast('지금은 행동할 수 없습니다');
+    return ok;
+  }
+  function emitResultOnce() {}
 
   // Expose minimal read-only controller hook for automated QA
   window.__BA_DEBUG__ = {
@@ -11042,7 +11257,7 @@ function playSfx(kind) {
   }
   const setBtnImg = (id, key) => {
     const b = document.getElementById(id);
-    b.innerHTML = `<img src="${ASSETS.uiSprites.buttons[key]}" alt="${key}" draggable="false">`;
+    b.innerHTML = `<img src=${JSON.stringify(ASSETS.uiSprites.buttons[key])} alt="${key}" draggable="false">`;
   };
   setBtnImg('btn-sell', 'sell');
   setBtnImg('btn-build', 'build');
@@ -11192,7 +11407,7 @@ function playSfx(kind) {
     const op = document.createElement('span');
     if (ids.length && CZ_UI.buttons?.view) {
       op.className = 'cz-btn-img sm';
-      op.innerHTML = `<img src="${CZ_UI.buttons.view}" alt="보기" draggable="false">`;
+      op.innerHTML = `<img src=${JSON.stringify(CZ_UI.buttons.view)} alt="보기" draggable="false">`;
     } else {
       op.className = 'cc-open';
       op.textContent = ids.length ? '보기' : '없음';
@@ -11263,20 +11478,18 @@ function playSfx(kind) {
 
   function duelDialogue(seat,event){if(isAutoMode||netMode)return "";const p=roster.find(p=>p.seat===seat)||{seat,type:'ai',character:aiProfileData};return seat===1?BADialogue.say(seat,event,{actor:p,eventId:state?.revision+':'+event}):"";}
   function startNewGame(seed) {
+    if (!__caseControls || baManaged()) return;
     clearTimeout(aiTimer);
-    rngSeed = Number.isInteger(seed) ? seed >>> 0 : (rngSeed + 7919) >>> 0;
-    aiRng = makeRng(rngSeed + 99);
-    const firstRng = makeRng((rngSeed ^ 0x5f3759df) >>> 0);
-    state = createSeven(rngSeed, { first: Math.floor(firstRng.next() * 2) });
-    if(isAutoMode){runAutoMatch();return;}
-    aiExpr = 'neutral';
-    selectedSlot = null;
     closeModal();
-    resumeBgmForNewGame();
-    render();
-    publishView();
-    const line=duelDialogue(1,'start');if(line)toast(aiProfileData.name+': '+line);
-    maybeScheduleAI();
+    const s0 = Number.isInteger(seed) ? (seed >>> 0) : ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
+    const ch = aiProfileData || DEFAULT_CHARS[activeAiIdx] || DEFAULT_CHARS[0];
+    __caseControls.startLocal({
+      seed: s0,
+      players: [
+        { seat: 0, type: 'human', name: humanProfileData?.name || '나' },
+        { seat: 1, type: 'ai', name: ch?.name || 'AI', skill: ch?.skill ?? (aiDiff === 'easy' ? 3 : 6) }
+      ]
+    });
   }
 
   function applyAction(seat, action) {
@@ -11369,14 +11582,7 @@ function playSfx(kind) {
     try{pick=chooseAction(seven.view(state,seat),{level,random:()=>aiRng.next()});}catch(e){console.warn('AI fallback:',e);}
     return pick&&legal.some(a=>JSON.stringify(a)===JSON.stringify(pick))?pick:legal[Math.floor(aiRng.next()*legal.length)];
   }
-  function maybeScheduleAI(){
-    if(netMode||!state||state.result||seven.actor(state)!==1)return;
-    clearTimeout(aiTimer);setAiExpression('thinking');
-    aiTimer=setTimeout(()=>{
-      if(!state||state.result||seven.actor(state)!==1)return;
-      const legal=seven.legalActions(state,1);if(legal.length)applyAction(1,pickAI(1,legal));
-    },460);
-  }
+  function maybeScheduleAI(){}
 
   function renderStats(container, p, scoreHint) {
     container.innerHTML = '';
@@ -11882,7 +12088,7 @@ function playSfx(kind) {
           <div style="font-size:12px;color:rgba(242,232,207,0.82);margin-top:2px;">${reasonKo}</div>
         </div>
         ${aiP ? `<div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:6px 0;">
-          <div class="portrait-frame" style="width:46px;height:62px;"><img src="${aiP}" alt=""></div>
+          <div class="portrait-frame" style="width:46px;height:62px;"><img src=${JSON.stringify(aiP)} alt=""></div>
           <div style="font-size:12px;color:#f2e8cf;"><b>${aiProfileData.name || 'AI'}</b> (Lv.${aiProfileData.skill ?? 5})<br><span style="color:#c79a52;font-size:11px;">${duelDialogue(1,r.winner===1?'win':r.winner===0?'lose':'draw')}</span></div>
         </div>` : ''}
         <div style="background:rgba(10,12,16,0.72);border:1px solid rgba(199,154,82,0.34);border-radius:6px;padding:6px 8px;">${tableHtml}</div>
@@ -11949,7 +12155,7 @@ function playSfx(kind) {
       bsfx.onclick = () => { sfxMuted = !sfxMuted; closeModal(); toast(sfxMuted ? '효과음 음소거' : '효과음 켜짐'); if (!sfxMuted) playSfx('select'); };
       b.appendChild(bsfx);
       const ng = document.createElement('button'); ng.className = 'choice-btn'; ng.style.textAlign = 'center';
-      ng.textContent = '새 게임 시작'; ng.hidden=!!currentMatchId; ng.onclick = () => startNewGame();
+      ng.textContent = '새 게임 시작'; ng.hidden = baManaged(); ng.onclick = () => startNewGame();
       b.appendChild(ng);
     });
   };
@@ -11961,7 +12167,160 @@ function playSfx(kind) {
     toast('뷰포트: ' + PRESET_LABELS[layoutPreset]);
   };
   window.addEventListener('resize', () => render());
-  if(window.parent===window)startNewGame();
+  const caseEngine = {
+    create({ seed }) {
+      const s0 = (Number(seed) >>> 0) || 1;
+      const firstRng = makeRng((s0 ^ 0x5f3759df) >>> 0);
+      return createSeven(s0, { first: Math.floor(firstRng.next() * 2) });
+    },
+    actors(st) {
+      if (!st || st.result) return [];
+      const a = seven.actor(st);
+      return Number.isInteger(a) ? [a] : [];
+    },
+    view(st, seat) {
+      return seven.view(st, seat);
+    },
+    legalActions(st, seat) {
+      if (!st || st.result) return [];
+      return seven.legalActions(st, seat);
+    },
+    validateAction(st, seat, action) {
+      if (!st || st.result || !action || typeof action !== 'object') return false;
+      const r = seven.dispatch(st, { seat, revision: st.revision, action });
+      return !!(r && r.ok);
+    },
+    apply(st, seat, action) {
+      const r = seven.dispatch(st, { seat, revision: st.revision, action });
+      return (r && r.ok) ? r.state : JSON.parse(JSON.stringify(st));
+    },
+    chooseAction(snapshot, { seat, character, skill, random }) {
+      const v = snapshot && snapshot.view;
+      if (!v || v.result) return null;
+      const legal = Array.isArray(v.legalActions) ? v.legalActions : [];
+      if (!legal.length) return null;
+      const sk = skill ?? character?.skill ?? 6;
+      const level = Number.isFinite(sk) && sk <= 3 ? 'easy' : 'normal';
+      const rnd = random || Math.random;
+      let pick = null;
+      try { pick = chooseAction(v, { level, random: rnd }); } catch (_) {}
+      if (pick && legal.some(a => JSON.stringify(a) === JSON.stringify(pick))) return pick;
+      return legal[Math.floor(rnd() * legal.length)];
+    },
+    result(st) {
+      if (!st || !st.result) return null;
+      const winner = st.result.winner;
+      const v = seven.view(st, 0);
+      return {
+        ranking: [0, 1].map(seat => ({
+          seat,
+          rank: (winner === null || winner === seat) ? 1 : 2,
+          score: v.game.scores[seat].total
+        }))
+      };
+    }
+  };
+
+  const caseUi = {
+    render(snapshot, context, controls) {
+      __caseControls = controls;
+      __caseSnapshot = snapshot;
+      __caseContext = context;
+      isAutoMode = context.mode === 'auto';
+      netMode = context.mode === 'multiplayer';
+      mySeat = context.seat ?? 0;
+      currentMatchId = context.matchId || null;
+      rematchAllowed = !!context.rematchAllowed;
+      resultAck = !!context.acked;
+      roster = Array.isArray(context.players) ? context.players : [];
+      humanSeats = roster.filter(x => x.type === 'human').map(x => x.seat);
+
+      const hp = roster.find(x => x.seat === mySeat);
+      const ap = roster.find(x => x.seat === 1 - mySeat);
+      if (hp?.profile) humanProfileData = { name: hp.profile.name || '나', portrait: sanitizeOnlinePortrait(hp.profile.portrait) };
+      else if (hp?.name) humanProfileData = { name: hp.name, portrait: null };
+      if (ap?.character) aiProfileData = { ...ap.character, expressions: ap.character.expressions || {} };
+      else if (ap?.profile) aiProfileData = { name: ap.profile.name || '상대', portrait: sanitizeOnlinePortrait(ap.profile.portrait), expressions: {} };
+
+      if (context.matchId !== __caseLastMatch) {
+        __caseLastMatch = context.matchId;
+        __caseLastRev = -1;
+        __caseEndShown = false;
+        remoteView = null; state = null;
+        selectedSlot = null; aiExpr = 'neutral';
+        closeModal();
+        resumeBgmForNewGame();
+      }
+      if (!snapshot || !snapshot.view) {
+        if (context.phase === 'syncing') {
+          const at = document.getElementById('age-tag');
+          if (at) at.textContent = '동기화 대기';
+        }
+        return;
+      }
+
+      const prev = remoteView;
+      const v = snapshot.view;
+      const changed = snapshot.revision !== __caseLastRev;
+      __caseLastRev = snapshot.revision;
+      remoteView = v;
+      state = v;
+
+      if (changed && prev && prev.game && v.game) {
+        const prevMil = prev.game.military || 0, nextMil = v.game.military || 0;
+        const milDelta = nextMil - prevMil;
+        const [cx, cy] = getFxCenter();
+        try {
+          if (baTokenEngine) {
+            tokenEngineCalls++;
+            baTokenEngine.setView({ revision: v.revision || tokenEngineCalls, zones: [], tokens: [] }, { animate: true });
+          }
+          if (milDelta !== 0) {
+            playSfx('military'); UfcFx.flash('crimson'); UfcFx.shake('lg'); UfcFx.ring(cx, cy, '#d94a44'); UfcFx.burst(cx, cy, '#9e3832', 8, 82);
+            UfcFx.floatText(cx, cy - 16, `군사 ${milDelta > 0 ? '+' : ''}${milDelta}`, '#ff8079');
+          } else {
+            playSfx('build'); UfcFx.burst(cx, cy, '#a88a56', 4, 52);
+          }
+        } catch (_) {}
+        if (v.result) aiExpr = v.result.winner === (1 - mySeat) ? 'happy' : (v.result.winner === mySeat ? 'defeated' : 'neutral');
+        else aiExpr = 'neutral';
+        selectedSlot = null;
+        closeModal();
+      }
+
+      render();
+
+      if (v.result && !__caseEndShown) {
+        __caseEndShown = true;
+        stopBgmOnGameEnd();
+        try {
+          playSfx(v.result.winner === mySeat ? 'victory' : 'defeat');
+          UfcFx.flash(v.result.winner === mySeat ? 'gold' : 'crimson');
+          UfcFx.victoryRain(v.result.winner === mySeat);
+        } catch (_) {}
+        showEndModal();
+      }
+    },
+    onStatus(context) {
+      __caseContext = context;
+      rematchAllowed = !!context.rematchAllowed;
+      resultAck = !!context.acked;
+      if (context.phase === 'syncing') {
+        const at = document.getElementById('age-tag');
+        if (at) at.textContent = '동기화 대기';
+      }
+    },
+    onError(err) {
+      toast('오류: ' + (err?.message || err?.code || 'unknown'));
+    }
+  };
+
+  function caseStandalone(controls) {
+    __caseControls = controls;
+    startNewGame();
+  }
+
+  BAS2Case.attach({ engine: caseEngine, ui: caseUi, standalone: caseStandalone });
 })();
 </script>
 </body>
