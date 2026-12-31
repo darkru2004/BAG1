@@ -11487,7 +11487,7 @@ function playSfx(kind) {
       seed: s0,
       players: [
         { seat: 0, type: 'human', name: humanProfileData?.name || '나' },
-        { seat: 1, type: 'ai', name: ch?.name || 'AI', skill: ch?.skill ?? (aiDiff === 'easy' ? 3 : 6) }
+        { seat: 1, type: 'ai', character: { id: 'ai-1', name: ch?.name || 'AI', skill: Math.max(1, Math.min(10, Math.round(ch?.skill ?? (aiDiff === 'easy' ? 3 : 6)))) } }
       ]
     });
   }

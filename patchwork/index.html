@@ -1866,7 +1866,7 @@ function startLocalGame() {
   const fb = BUILTIN_CHARS[pickedCharId] || BUILTIN_CHARS.anis;
   const players = gameMode === "local"
     ? [{ seat: 0, type: "human", name: "플레이어 1" }, { seat: 1, type: "human", name: "플레이어 2" }]
-    : [{ seat: 0, type: "human", name: "나" }, { seat: 1, type: "ai", name: fb.name, skill: fb.skill }];
+    : [{ seat: 0, type: "human", name: "나" }, { seat: 1, type: "ai", character: { id: "ai-1", name: fb.name, skill: Math.max(1, Math.min(10, Math.round(fb.skill || 5))) } }];
   __ctl.startLocal({ seed: (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, players });
 }
 function updateResultButton() {

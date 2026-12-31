@@ -5216,7 +5216,7 @@ function playSfx(type) {
         const fb = DEFAULT_ROSTER[i % DEFAULT_ROSTER.length];
         return i === 0
           ? { seat: 0, type: 'human', name: '나' }
-          : { seat: i, type: 'ai', name: fb.name, skill: setupSkill };
+          : { seat: i, type: 'ai', character: { id: 'ai-' + i, name: fb.name, skill: Math.max(1, Math.min(10, Math.round(setupSkill || 5))) } };
       });
       ['setupModal','resultModal','revealModal','lawyerModal','contractorModal'].forEach(id => $(id)?.classList.add('hidden'));
       __caseControls.startLocal({
