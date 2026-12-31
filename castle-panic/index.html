@@ -699,6 +699,11 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
   .formula-main.gold { color: #8c5f08; }
   .formula-sub { font-size: 6.3px; font-weight: 800; color: #4a3019; white-space: nowrap; }
   .formula-plus { font-size: 10px; font-weight: 900; color: #3a2310; line-height: 1; }
+
+/* === BAS2 REDUCED MOTION COMPLIANCE === */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
 </style>
 </head>
 <body>

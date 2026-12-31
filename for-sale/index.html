@@ -1399,6 +1399,11 @@ function s2PaintSelf(el,raw,active){
   object-position: center bottom !important;
   border-radius: 0 !important;
 }
+
+/* === BAS2 REDUCED MOTION COMPLIANCE === */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
 </style>
 </head>
 <body>
@@ -1450,7 +1455,7 @@ function s2PaintSelf(el,raw,active){
           <span class="s2-self-profile" id="s2SelfProfile"></span><span id="myTrayTitle">내 부동산</span>
           <span class="my-checks-pill" id="myChecksPill">수표 0장</span>
         </div>
-        <div class="my-wallet-pill" id="myWalletPill">💰 $18,000</div>
+        <div class="my-wallet-pill" id="myWalletPill">$18,000</div>
       </div>
       <div class="my-active-adv-row" id="myActiveAdvRow"></div>
       <div class="dock-shelf-grid" id="dockShelfGrid">
@@ -3041,7 +3046,7 @@ function buildBridgeFinishPayload(state) {
         return `<div class="rival-card ${isTurn ? 'active-turn' : ''} ${(view.phase==='hire'||(view.phase==='buy'&&view.mode==='base'))&&p.passed ? 'passed' : ''} ${view.phase==='sell'&&p.hasSubmitted ? 'submitted' : ''}">
           <div class="rival-stand-slot">${(() => { const pUrl = getPortraitForExpr(p.seat, isTurn ? 'thinking' : (p.passed ? 'surprised' : rivalExpressions[p.seat])); return pUrl ? `<img class="rival-stand-img" src="${pUrl}" alt="${r.name}" draggable="false" />` : `<div class="rival-stand-fallback">${r.icon}</div>`; })()}<span class="rival-wallet-badge">${walletTxt}</span></div>
           <div class="rival-name">${r.name}${r.isHuman ? '' : ` <span class="rival-lv-pill">Lv.${r.skill || setupSkill}</span>`}</div>
-          <div class="rival-meta">${view.mode==='advisors'&&view.phase==='hire' ? `👔${p.advisorHandCount}` : `🏠${p.propertyCount}`} · 🧾${p.checkCount}</div>
+          <div class="rival-meta">${view.mode==='advisors'&&view.phase==='hire' ? `고문 ${p.advisorHandCount}` : `부동산 ${p.propertyCount}`} · 수표 ${p.checkCount}</div>
           ${chips ? `<div class="rival-adv-chips">${chips}</div>` : ''}
           ${pill}
         </div>`;
@@ -3307,7 +3312,7 @@ function buildBridgeFinishPayload(state) {
         const label = ev.type === 'hire_round_end' ? '고용' : '경매';
         addLog(`${label} R${ev.round} <strong>낙찰</strong>: ${ROSTER[ev.winnerSeat].name} #${ev.winnerCard}(-$${ev.winnerPaid}k)`);
         setRivalExpr(ev.winnerSeat, 'happy');
-        showToast(`🔨 ${ROSTER[ev.winnerSeat].name} #${ev.winnerCard} 낙찰!`);
+        showToast(`${ROSTER[ev.winnerSeat].name} #${ev.winnerCard} 낙찰!`);
         showCharLine(ev.winnerSeat, 'good');
       } else if (ev.type === 'play_advisor') {
         playSfx('bid');
@@ -3315,13 +3320,13 @@ function buildBridgeFinishPayload(state) {
       } else if (ev.type === 'advisor_buy_round_end') {
         playSfx('gavel');
         const list = ev.awards.slice().sort((a,b)=>b.property-a.property);
-        addLog(`매입 R${ev.round} <strong>배정</strong>: ` + list.map(a=>`${ROSTER[a.seat].name}(#${a.advisor}→🏠${a.property}${a.bonus?` +$${a.bonus}k`:''})`).join(', '));
+        addLog(`매입 R${ev.round} <strong>배정</strong>: ` + list.map(a=>`${ROSTER[a.seat].name}(#${a.advisor}→부동산 ${a.property}${a.bonus?` +$${a.bonus}k`:''})`).join(', '));
         waitingModal = true;
         $('revealTitle').textContent = '매입 결과 (Advisors)';
         $('revealSub').textContent = `라운드 ${ev.round} — 높은 번호 → 높은 부동산`;
         $('revealList').innerHTML = list.map(a => `<div class="reveal-row flip-reveal ${a.seat===humanSeat?'me':''}">
           <span><strong>${ROSTER[a.seat].name}</strong> · #${a.advisor}${a.paidRealtor?'↑':''}</span>
-          <span style="color:#f4d37e;font-weight:900;">→ 🏠#${a.property}${a.bonus?` (+$${a.bonus}k)`:''}</span>
+          <span style="color:#f4d37e;font-weight:900;">→ #${a.property}${a.bonus?` (+$${a.bonus}k)`:''}</span>
         </div>`).join('');
         $('revealModal').classList.remove('hidden');
       } else if (ev.type === 'lawyer_prompt' && ev.seat === humanSeat) {
@@ -3348,8 +3353,8 @@ function buildBridgeFinishPayload(state) {
         $('revealTitle').textContent = '판매 결과 공개';
         $('revealSub').textContent = `라운드 ${ev.round}${cTxt}`;
         $('revealList').innerHTML = list.map(a => `<div class="reveal-row flip-reveal ${a.seat===humanSeat?'me':''}">
-          <span><strong>${ROSTER[a.seat].name}</strong> · 🏠#${a.property}</span>
-          <span style="color:#f4d37e;font-weight:900;">→ 🧾$${a.check}k</span>
+          <span><strong>${ROSTER[a.seat].name}</strong> · #${a.property}</span>
+          <span style="color:#f4d37e;font-weight:900;">→ 수표 $${a.check}k</span>
         </div>`).join('');
         $('revealModal').classList.remove('hidden');
       }
@@ -3359,7 +3364,7 @@ function buildBridgeFinishPayload(state) {
       playSfx('win');
       const d = state.result.details;
       const top = d.filter(x => x.rank === 1).map(x => ROSTER[x.seat].name).join(' · ');
-      $('resultWinnerText').textContent = `🏆 우승: ${top} ($${d[0].score}k)`;
+      $('resultWinnerText').textContent = `우승: ${top} ($${d[0].score}k)`;
       const isAdv = state.mode === 'advisors';
       $('resultThead').innerHTML = isAdv
         ? '<tr><th>순위</th><th>플레이어</th><th>수표</th><th>현금</th><th>조언자</th><th>총점</th></tr>'

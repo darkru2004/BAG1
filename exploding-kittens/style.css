@@ -803,3 +803,8 @@ html, body {
   border-color: #fff0a8; color: #fff8de; box-shadow: 0 0 6px rgba(255, 214, 102, 0.65);
 }
 .ek-to-chip.dead { opacity: 0.42; text-decoration: line-through; }
+
+/* === BAS2 REDUCED MOTION COMPLIANCE === */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

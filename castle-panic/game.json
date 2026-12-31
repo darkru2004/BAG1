@@ -3,7 +3,7 @@
   "nameKo": "캐슬 패닉",
   "nameEn": "Castle Panic",
   "version": "1.1.0",
-  "uiRevision": 6,
+  "uiRevision": 7,
   "entry": "index.html",
   "players": {
     "min": 2,

@@ -2548,7 +2548,7 @@ function mount(container, ctx = {}) {
     const cur = state.players[state.turn];
     statusEl.classList.toggle('clickable', state.phase === 'game_over');
     statusEl.textContent = state.phase === 'game_over'
-      ? `🏆 ${state.players[state.winner].name} 최종 승리! (눌러서 결과판 보기)`
+      ? `${state.players[state.winner].name} 최종 승리! (눌러서 결과판 보기)`
       : state.phase === 'discard_overflow'
         ? (cur?.isBot ? `${cur.name}: 초과 큐브 정리 중...` : `캐러밴 10칸 초과! 버릴 큐브 선택`)
         : (state.log[state.log.length - 1]?.text || '내 차례 — 카드를 눌러 행동하세요');
@@ -2957,7 +2957,7 @@ function mount(container, ctx = {}) {
 
     const rowsHtml = ranked.map((r, i) => `
       <tr class="${i === 0 ? 'win' : ''}">
-        <td>${i === 0 ? '👑' : `${i + 1}위`}</td>
+        <td>${i === 0 ? '1위' : `${i + 1}위`}</td>
         <td class="name"><span class="csr-badge-dot" style="background:${state.players[r.seat]?.color || '#8c5a32'};">${state.players[r.seat]?.initial || r.name.slice(0,1)}</span>${r.name}${r.seat === meSeat ? ' (나)' : ''}</td>
         <td>${r.cardPts}<br><span style="font-size:9px;opacity:.75;">(${r.claimedCount}장)</span></td>
         <td>${r.coinPts}<br><span style="font-size:9px;opacity:.75;">금${r.gold}·은${r.silver}</span></td>
@@ -2967,7 +2967,7 @@ function mount(container, ctx = {}) {
     `).join('');
 
     card.innerHTML = `
-      <div class="csr-res-title">🏆 ${winner.name} 최종 승리!</div>
+      <div class="csr-res-title">${winner.name} 최종 승리!</div>
       <div class="csr-res-sub">${reasons.join('<br>')}</div>
       ${(() => {
         const opp = state.players.find(p => p.seat !== meSeat && p.lines);

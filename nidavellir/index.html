@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>니다벨리르 — Board Archive</title>
-<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":11,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":12,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -3446,7 +3446,7 @@ const engine = {
     el.className = 'nv-forge-fx';
     el.innerHTML = `
       <div class="nv-forge-pill">
-        <span class="nv-forge-label">⚒️ ${playerName} 동전 단조</span>
+        <span class="nv-forge-label">${playerName} 동전 단조</span>
         <div class="nv-forge-coins">
           ${coinSpriteHtml({ value: oldVal ?? 0, base: false, special: null })}
           <span class="nv-forge-arrow">➜</span>
@@ -3493,8 +3493,8 @@ const engine = {
             <div class="nv-sd-sub">
               <img class="nv-sd-gem" nv-uri="${imgUri('gem_' + gemVal)}" alt="보석 ${gemVal}">
               <span>보석 ${gemVal}</span>
-              ${isTied ? '<span class="nv-sd-clash-tag">⚔️ 보석 교환</span>' : ''}
-              ${isZero ? '<span class="nv-sd-zero-tag">⚒️ 0 교환</span>' : ''}
+              ${isTied ? '<span class="nv-sd-clash-tag">보석 교환</span>' : ''}
+              ${isZero ? '<span class="nv-sd-zero-tag">0 교환</span>' : ''}
             </div>
           </div>
           <div class="nv-sd-coin-wrap">
@@ -3511,10 +3511,10 @@ const engine = {
     bg.innerHTML = `
       <div class="nv-showdown-card ${gemSwapEv ? 'has-clash' : ''}">
         <div class="nv-sd-hd">
-          <span>🍺 ${tvName} · 입찰 대결</span>
+          <span>${tvName} · 입찰 대결</span>
           <span class="nv-sd-skip">터치하여 건너뛰기</span>
         </div>
-        ${gemSwapEv ? `<div class="nv-sd-clash-banner">⚔️ 동점 (${gemSwapEv.coinVal}) 발생! 보석 순위로 우선권 결정 후 교환!</div>` : ''}
+        ${gemSwapEv ? `<div class="nv-sd-clash-banner">동점 (${gemSwapEv.coinVal}) 발생! 보석 순위로 우선권 결정 후 교환!</div>` : ''}
         <div class="nv-sd-rows">${rowsHtml}</div>
       </div>`;
     hydrateImages(bg);
@@ -3873,7 +3873,7 @@ const engine = {
         const tvName = TAVERNS[ev.tavern]?.nameKo || '선술집';
         const gemSwapEv = fresh.find(x => x.type === 'gem_swap' && x.tavern === ev.tavern) || null;
         if (uiState.fastReveal) {
-          showTavernCallout(`🍺 ${tvName} 입찰 공개!`);
+          showTavernCallout(`${tvName} 입찰 공개!`);
           const count = (ev.bids || []).length || 3;
           for (let k = 0; k < Math.min(count, 5); k++) {
             setTimeout(() => SFX.play('coin1', 0.44), 120 + k * 115);
@@ -3881,14 +3881,14 @@ const engine = {
         } else {
           postRenderFlights.push(() => showBidShowdown(ev, gemSwapEv, view, context));
         }
-        uiState.recentFeed = `🍺 ${tvName} 입찰 공개 — 우선순위대로 영입 시작`;
+        uiState.recentFeed = `${tvName} 입찰 공개 — 우선순위대로 영입 시작`;
       } else if (ev.type === 'gem_swap') {
         SFX.play('flip', 0.76);
         const seats = ev.seats || [];
         seats.forEach(s => uiState.swappedSeats.add(s));
         const names = seats.map(s => displayNameFor(context.players?.[s], s)).join(' vs ');
-        showClashToast(`⚔️ 동점 (${ev.coinVal})! 보석 대결 · ${names}`);
-        uiState.recentFeed = `⚔️ 동점(${ev.coinVal})! ${names} 보석 교환`;
+        showClashToast(`동점 (${ev.coinVal})! 보석 대결 · ${names}`);
+        uiState.recentFeed = `동점(${ev.coinVal})! ${names} 보석 교환`;
         postRenderFlights.push(() => {
           // Fly actual gem sprites on opposing curved arcs between tied players!
           for (let k = 0; k < seats.length; k++) {
@@ -3918,7 +3918,7 @@ const engine = {
       } else if (ev.type === 'coin_trade' || ev.type === 'coin_upgrade') {
         SFX.play('coin2', 0.78);
         const pNm = displayNameFor(context.players?.[ev.seat], ev.seat);
-        if (ev.newVal) uiState.recentFeed = `🪙 ${pNm} 동전 강화 (${ev.oldVal ?? 0} → ${ev.newVal})`;
+        if (ev.newVal) uiState.recentFeed = `${pNm} 동전 강화 (${ev.oldVal ?? 0} → ${ev.newVal})`;
         if (ev.seat === mySeat && ev.newVal) {
           postRenderFlights.push(() => showCoinForgeFx(ev.oldVal ?? 0, ev.newVal, pNm));
         }
@@ -3942,7 +3942,7 @@ const engine = {
                 onArrive: () => {
                   burstSparks(dr.left + dr.width / 2, dr.top + dr.height / 2, 16);
                   spawnRingWave(dr.left + dr.width / 2, dr.top + dr.height / 2);
-                  spawnFloatDelta(dr.left + dr.width / 2, dr.top, `🪙 → ${newVal}`);
+                  spawnFloatDelta(dr.left + dr.width / 2, dr.top, `→ ${newVal}`);
                 }
               });
             } else {
@@ -3954,7 +3954,7 @@ const engine = {
       } else if (ev.type === 'recruit_dwarf') {
         SFX.play('play', 0.68);
         const pNm = displayNameFor(context.players?.[ev.seat], ev.seat);
-        uiState.recentFeed = `🛡️ ${pNm} — ${CLASS_KO[ev.cls] || ev.cls} 영입`;
+        uiState.recentFeed = `${pNm} — ${CLASS_KO[ev.cls] || ev.cls} 영입`;
         const cached = ev.cardId ? uiState.cachedCardRects[ev.cardId] : null;
         if (ev.seat === mySeat && ev.cls) {
           uiState.pendingColPulse = ev.cls;
@@ -4030,7 +4030,7 @@ const engine = {
       } else if (ev.type === 'distinction') {
         SFX.play('powerup', 0.8);
         const pNm = displayNameFor(context.players?.[ev.seat], ev.seat);
-        uiState.recentFeed = `🏆 1시대 포상: ${DISTINCTION_META[ev.cls]?.nameKo || ev.cls} → ${pNm}`;
+        uiState.recentFeed = `1시대 포상: ${DISTINCTION_META[ev.cls]?.nameKo || ev.cls} → ${pNm}`;
         triggerBoardShake();
         postRenderFlights.push(() => {
           const srcEl = ev.cls ? document.querySelector(`.nv-dist-badge[data-cls="${ev.cls}"]`) : document.querySelector('.nv-dist-box');
@@ -4834,7 +4834,7 @@ const engine = {
       </div>`;
     }).join('');
     return `<div class="nv-modal-bg"><div class="nv-modal">
-      <div class="nv-modal-hd"><span>🏆 1시대 종료 — 왕실 포상 결산</span></div>
+      <div class="nv-modal-hd"><span>1시대 종료 — 왕실 포상 결산</span></div>
       <div class="nv-modal-body">
         <div style="font-size:11.5px;color:var(--slate-mid);text-align:center;font-weight:700">각 직업 단독 1위에게 왕실 포상이 지급되었습니다. 이제 2시대가 시작됩니다!</div>
         <div style="display:flex;flex-direction:column;gap:5px">${rows}</div>
