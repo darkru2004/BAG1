@@ -627,6 +627,313 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
   }
 }
 </style>
+<script id="ba-case-runtime">
+/* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
+(function(root,factory){
+  'use strict';
+  const api=factory();
+  if(typeof module==='object'&&module.exports) module.exports=api;
+  else Object.defineProperty(root,'BAS2Case',{value:api,writable:false,configurable:false});
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
+'use strict';
+const VERSION='0.1.1', PROTOCOL=1, PROD='https://darkru2004.github.io';
+const MAX_PACKET=60000, MAX_ACTION=12000, AUTO_LIMIT=150000, MAX_STEPS=50000;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const int=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
+const fail=m=>{throw new Error(m);};
+const bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
+function json(x){
+  // JSON is the engine boundary, not a lossy serialization of arbitrary JS.
+  const active=new Set();
+  function check(v){
+    if(v===null||typeof v==='string'||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v)))return;
+    if(typeof v!=='object'||active.has(v))fail('NON_JSON');
+    if(!Array.isArray(v)&&Object.getPrototypeOf(v)!==Object.prototype&&Object.getPrototypeOf(v)!==null)fail('NON_JSON_OBJECT');
+    active.add(v);
+    if(Array.isArray(v)){for(let i=0;i<v.length;i++){if(!own(v,i))fail('SPARSE_JSON');check(v[i]);}}
+    else for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))fail('UNSAFE_KEY');check(v[k]);}
+    active.delete(v);
+  }
+  check(x);return JSON.parse(JSON.stringify(x));
+}
+function frozen(x){if(x&&typeof x==='object'){Object.values(x).forEach(frozen);Object.freeze(x);}return x;}
+const copy=x=>frozen(json(x));
+function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=Math.imul(s^(s>>>15),1|s);t^=t+Math.imul(t^(t>>>7),61|t);return ((t^(t>>>14))>>>0)/4294967296;};}
+const modes=['competitive','solo','coop','auto','multiplayer'];
+function validateManifest(m){
+  if(!obj(m)||m.caseVersion!==VERSION||!/^[a-z0-9][a-z0-9-]{0,59}$/.test(m.id||'')||typeof m.nameKo!=='string'||!m.nameKo.trim()||typeof m.nameEn!=='string'||!m.nameEn.trim()||!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(m.version||'')||m.protocolVersion!==1||!int(m.uiRevision,1,1e9))fail('INVALID_MANIFEST');
+  const counts=m.supportedPlayers;
+  if(!Array.isArray(counts)||!counts.length||counts.some((x,i)=>!int(x,1,16)||(i&&x<=counts[i-1]))||m.players?.min!==counts[0]||m.players?.max!==counts.at(-1))fail('INVALID_PLAYER_COUNTS');
+  if(!Array.isArray(m.modes)||!m.modes.length||new Set(m.modes).size!==m.modes.length||m.modes.some(x=>!modes.includes(x))||!m.modes.some(x=>['competitive','solo','coop'].includes(x)))fail('INVALID_MODES');
+  if(m.modes.includes('solo')&&!counts.includes(1))fail('SOLO_COUNT');
+  if(m.modes.includes('competitive')&&!counts.some(x=>x>=2))fail('COMPETITIVE_COUNT');
+  const league=m.leaguePlayers;
+  if(!Array.isArray(league)||new Set(league).size!==league.length||league.some(x=>!counts.includes(x)||!int(x,2,10))||Boolean(league.length)!==m.modes.includes('auto')||(league.length&&!m.modes.includes('competitive')))fail('INVALID_LEAGUE');
+  if(typeof m.onlineBots!=='boolean'||(m.modes.includes('multiplayer')?(m.networkVersion!==1||!m.modes.includes('competitive')||!counts.some(n=>n>=2&&(n<=4||m.onlineBots))):m.onlineBots||m.networkVersion!=null))fail('INVALID_ONLINE');
+  if(m.modes.includes('multiplayer')&&counts.some(n=>n>=3)&&!m.onlineBots)fail('MIXED_ONLINE_REQUIRED');
+  return copy(m);
+}
+const validName=x=>Array.from(String(x??'').replace(/[<>&"'`\x00-\x1f\x7f]/g,'').trim()).slice(0,16).join('');
+const image=(v,max)=>typeof v==='string'&&v.length<=max&&/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:null;
+function roster(raw,online,auto){
+  if(!Array.isArray(raw))fail('INVALID_ROSTER');
+  const ids=new Set();
+  return raw.map((p,i)=>{
+    if(!obj(p)||p.seat!==i||!['human','ai'].includes(p.type))fail('INVALID_SEAT');
+    if(p.type==='human'){
+      if(p.character!==null&&p.character!==undefined)fail('HUMAN_CHARACTER');
+      return {seat:i,type:'human',character:null,profile:{name:validName(p.profile?.name)||('참가자 '+(i+1)),portrait:image(p.profile?.portrait,online?12000:180000)}};
+    }
+    const c=p.character;
+    if(!obj(c)||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(c.id||'')||ids.has(c.id)||!int(c.skill,1,10))fail('INVALID_AI');
+    ids.add(c.id);
+    const traits={};for(const k of ['aggression','risk','patience','bluff'])traits[k]=int(c.traits?.[k],0,10)?c.traits[k]:5;
+    const lines={};for(const [k,v] of Object.entries(c.lines||{}))if(/^[a-zA-Z0-9_-]{1,40}$/.test(k)&&Array.isArray(v))lines[k]=v.filter(x=>typeof x==='string').slice(0,100).map(x=>x.slice(0,1000));
+    const expressions={};if(!auto)for(const k of ['neutral','thinking','happy','surprised','defeated']){const v=image(c.expressions?.[k],24*1024*1024);if(v)expressions[k]=v;}
+    return {seat:i,type:'ai',character:{id:c.id,name:validName(c.name)||'AI',skill:c.skill,traits,lines,portrait:auto?null:image(c.portrait,24*1024*1024),expressions}};
+  });
+}
+function parseStart(meta,p,local=false){
+  if(!obj(p)||typeof p.matchId!=='string'||!p.matchId||p.matchId.length>200||p.gameId!==meta.id||p.gameVersion!==meta.version||!['play','auto','multiplayer'].includes(p.mode)||!int(p.seed,0,0xffffffff))fail('INVALID_START');
+  const mode=p.mode,online=mode==='multiplayer',auto=mode==='auto';
+  if(!local&&mode!=='play'&&!meta.modes.includes(mode))fail('UNSUPPORTED_MODE');
+  const players=roster(p.players,online,auto),n=players.length,humans=players.filter(x=>x.type==='human').map(x=>x.seat);
+  if(!meta.supportedPlayers.includes(n))fail('INVALID_PLAYER_COUNT');
+  const options=p.options==null?{}:json(p.options);
+  if(!obj(options)||bytes(options)>32768)fail('INVALID_OPTIONS');
+  const variant=online||auto?'competitive':options.variant??(meta.modes.includes('competitive')&&n>=2?'competitive':meta.modes.includes('solo')&&n===1?'solo':'coop');
+  if(!['competitive','solo','coop'].includes(variant)||!meta.modes.includes(variant)||(variant==='solo'&&n!==1)||(variant==='competitive'&&n<2))fail('INVALID_VARIANT');
+  let seat=humans[0]??0;
+  if(auto){if(humans.length||!meta.leaguePlayers.includes(n))fail('INVALID_AUTO_ROSTER');}
+  else if(online){
+    if(local||!meta.modes.includes('multiplayer')||p.network?.version!==1||p.network.hostSeat!==0||!humans.includes(p.network.seat)||humans.length<2||humans.length>4||humans.some((x,i)=>x!==i)||(humans.length!==n&&!meta.onlineBots))fail('INVALID_ONLINE_ROSTER');
+    seat=p.network.seat;if(seat!==0&&p.seed!==0)fail('GUEST_SEED_FORBIDDEN');
+  }else if(!humans.length||(!local&&humans.length!==1))fail('INVALID_HUMAN_ROSTER');
+  if(!online&&!auto&&!local&&p.network!=null)fail('UNEXPECTED_NETWORK');
+  return {matchId:p.matchId,mode,variant,seed:p.seed,players:copy(players),humans:copy(humans),seat,options:copy(options),rematchAllowed:!online&&!auto&&p.rematchAllowed===true,exitAllowed:!online&&!auto&&p.exitAllowed===true,local};
+}
+function resultBody(raw,n,competition){
+  if(!obj(raw))fail('INVALID_RESULT');
+  if(competition){
+    const a=raw.ranking;
+    if(!Array.isArray(a)||a.length!==n||new Set(a.map(x=>x?.seat)).size!==n||a.some(x=>!int(x?.seat,0,n-1)||!int(x?.rank,1,n)||(x.score!==null&&!Number.isFinite(x.score))))fail('INVALID_RANKING');
+    const sorted=a.map(x=>x.rank).sort((a,b)=>a-b);
+    if(sorted.some(x=>x!==sorted.indexOf(x)+1))fail('INVALID_TIE_RANK');
+    return {ranking:a.map(x=>({seat:x.seat,rank:x.rank,score:x.score})).sort((a,b)=>a.seat-b.seat)};
+  }
+  const r=raw.result;
+  if(!r||!['win','lose','draw','completed'].includes(r.outcome)||(r.score!==null&&!Number.isFinite(r.score)))fail('INVALID_COOP_RESULT');
+  return {result:{outcome:r.outcome,score:r.score}};
+}
+function publicPacket(v){
+  const q=json(v);if(bytes(q)>MAX_PACKET)fail('SNAPSHOT_TOO_LARGE');
+  // Defense in depth: the game's view() is still responsible for hidden information.
+  function inspect(x){if(typeof x==='string'&&/^data:(?:image|audio|video)\//i.test(x))fail('BINARY_IN_PACKET');if(x&&typeof x==='object')for(const [k,y] of Object.entries(x)){if(/^(?:seed|rng|rngSeed|rngState|privateState|fullState)$/i.test(k))fail('PRIVATE_KEY_IN_PACKET');inspect(y);}}
+  inspect(q);return q;
+}
+function createController({manifest,engine,ui={},emit=()=>{},clock=()=>Date.now(),schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),limits={}}){
+  const meta=validateManifest(manifest);
+  for(const k of ['create','actors','view','validateAction','apply','chooseAction','result'])if(typeof engine?.[k]!=='function')fail('MISSING_ENGINE_'+k);
+  let ctx=null,state=null,revision=0,phase='idle',startedAt=0,packet=null,resultSent=false,acked=false,job=null,generation=0,remote=null,waiting=false,seq=0,error=null,steps=0,networkOnline=false,peerStatus=new Map(),lastIds=new Map(),visibleSeat=0;
+  const stepLimit=limits.maxSteps??MAX_STEPS,autoMs=limits.autoMs??AUTO_LIMIT,aiDelay=limits.aiDelay??800;
+  const output=(type,payload)=>{if(!ctx?.local)emit({type,protocolVersion:1,payload});};
+  const stop=()=>{if(job!==null){cancel(job);job=null;}generation++;};
+  const authority=()=>ctx?.mode!=='multiplayer'||ctx.seat===0;
+  const info=()=>ctx?Object.freeze({matchId:ctx.matchId,mode:ctx.mode,variant:ctx.variant,players:ctx.players,seat:visibleSeat,options:ctx.options,local:ctx.local,network:ctx.mode==='multiplayer'?Object.freeze({online:networkOnline}):null,rematchAllowed:ctx.rematchAllowed,exitAllowed:ctx.exitAllowed,phase,revision,acked,waiting,error:error?copy(error):null}):null;
+  function report(code,message){error={code,message:String(message).slice(0,150)};try{ui.onError?.(copy(error),info());}catch(e){console.error('BAS2 UI onError',e);}}
+  function fatal(code,e){stop();phase='error';const message=e?.message||String(e);report(code,message);if(ctx)output('ERROR',{matchId:ctx.matchId,...error});ui.onStatus?.(info());}
+  function later(fn,ms){if(job!==null)return;const token=generation;job=schedule(()=>{job=null;if(token!==generation)return;try{fn();}catch(e){fatal('ENGINE_ERROR',e);}},ms);}
+  function getActors(){if(phase==='completed')return [];const a=engine.actors(copy(state));if(!Array.isArray(a)||!a.length||new Set(a).size!==a.length||a.some(x=>!int(x,0,ctx.players.length-1)))fail('INVALID_ACTORS');return a;}
+  function viewFor(seat,a=getActors()){
+    const projection=json(engine.view(copy(state),seat));
+    if(!obj(projection))fail('INVALID_VIEW');
+    const legal=typeof engine.legalActions==='function'&&a.includes(seat)?json(engine.legalActions(copy(state),seat)):null;
+    if(legal!==null&&!Array.isArray(legal))fail('INVALID_LEGAL_ACTIONS');
+    return {revision,actors:[...a],view:projection,legalActions:legal,completion:packet};
+  }
+  function currentView(){if(!ctx||phase==='idle'||phase==='error')return null;if(!authority())return remote?copy(remote):null;return copy(viewFor(visibleSeat));}
+  function notifyUI(){if(ctx?.mode==='auto')return;ui.onStatus?.(info());const v=currentView();if(v)ui.render?.(v,info(),controls);}
+  function send(to,data){
+    if(ctx.mode!=='multiplayer'||!ctx.humans.includes(to)||to===ctx.seat)fail('INVALID_NET_TARGET');
+    const p={matchId:ctx.matchId,to,data:publicPacket(data)};
+    if(bytes(p)>MAX_PACKET)fail('NET_PACKET_TOO_LARGE');
+    output('NET_SEND',p);
+  }
+  function publish(to=null){
+    if(ctx.mode!=='multiplayer'||!authority()||!state)return;
+    const a=getActors();
+    for(const seat of ctx.humans)if(seat!==0&&(to===null||to===seat))send(seat,{kind:'snapshot',snapshot:viewFor(seat,a)});
+  }
+  function complete(){
+    const raw=engine.result(copy(state),copy({variant:ctx.variant,players:ctx.players.map(p=>({seat:p.seat,type:p.type}))}));
+    if(raw===null)return false;
+    const body=resultBody(raw,ctx.players.length,ctx.variant==='competitive');
+    packet=copy({matchId:ctx.matchId,gameId:meta.id,gameVersion:meta.version,status:'completed',durationMs:Math.max(0,Math.round(clock()-startedAt)),...body});
+    phase='completed';stop();return true;
+  }
+  function emitResult(){if(packet&&!resultSent){resultSent=true;output('RESULT',packet);}}
+  function accept(seat,action,rev){
+    if(!authority()||phase!=='running'||rev!==revision||!getActors().includes(seat))return false;
+    let a;try{a=json(action);if(bytes(a)>MAX_ACTION)return false;}catch{return false;}
+    try{if(engine.validateAction(copy(state),seat,copy(a))!==true)return false;}catch{return false;}
+    const next=json(engine.apply(copy(state),seat,copy(a)));
+    if(!obj(next))fail('INVALID_NEXT_STATE');if(steps>=stepLimit)fail('ACTION_LIMIT');
+    state=next;revision++;steps++;return true;
+  }
+  function afterChange(){
+    if(!complete())getActors();
+    publish();emitResult();notifyUI();if(phase==='running')pump();
+  }
+  function choose(seat,test=false){
+    const v=viewFor(seat);
+    const random=rng((ctx.seed^Math.imul(revision+1,0x9e3779b9)^Math.imul(seat+1,0x85ebca6b))>>>0);
+    const c=ctx.players[seat].character;
+    return engine.chooseAction(copy(v),Object.freeze({seat,character:c?copy({id:c.id,name:c.name,skill:c.skill,traits:c.traits}):null,skill:c?.skill??5,random,options:copy(ctx.options),test}));
+  }
+  function botSeat(){return getActors().find(s=>ctx.players[s].type==='ai');}
+  function pump(){
+    if(phase!=='running'||!authority())return;
+    if(ctx.mode==='auto'){
+      later(()=>{
+        for(let i=0;i<64&&phase==='running';i++){
+          if(clock()-startedAt>autoMs)fail('AUTO_TIMEOUT');
+          const seat=botSeat();if(seat===undefined)fail('AUTO_HUMAN_WAIT');
+          if(!accept(seat,choose(seat),revision))fail('AI_ILLEGAL_ACTION');
+          if(complete()){emitResult();return;}
+        }
+        if(phase==='running')pump();
+      },0);return;
+    }
+    if(botSeat()===undefined)return;
+    later(()=>{const seat=botSeat();if(seat===undefined)return;if(!accept(seat,choose(seat),revision))fail('AI_ILLEGAL_ACTION');afterChange();},aiDelay);
+  }
+  function start(p,local=false){
+    // Managed iframe is one match. Exact duplicate START = no-op, another match = reject.
+    if(ctx&&!ctx.local){if(p.matchId===ctx.matchId){return false;}report('ACTIVE_MATCH','새 경기는 아카이브에서 실행해야 합니다.');return false;}
+    let next;
+    try{next=parseStart(meta,p,local);}catch(e){const id=typeof p?.matchId==='string'?p.matchId:null;if(!local&&id)emit({type:'ERROR',protocolVersion:1,payload:{matchId:id,code:'INVALID_START',message:String(e.message).slice(0,150)}});report('INVALID_START',e.message);return false;}
+    stop();ctx=next;state=null;revision=0;packet=null;remote=null;steps=0;startedAt=clock();resultSent=false;acked=false;waiting=false;error=null;seq=0;lastIds.clear();peerStatus.clear();networkOnline=false;visibleSeat=ctx.seat;
+    phase=authority()?'running':'syncing';
+    try{
+      if(authority()){
+        // Only creation sees seed. The guest never constructs authoritative state.
+        const creation=copy({seed:ctx.seed,mode:ctx.mode,variant:ctx.variant,options:ctx.options,players:ctx.players.map(p=>({seat:p.seat,type:p.type,character:p.character?{id:p.character.id,skill:p.character.skill,traits:p.character.traits}:null}))});
+        state=json(engine.create(creation));if(!obj(state))fail('INVALID_STATE');
+        if(ctx.mode==='auto'){if(complete())emitResult();else pump();}
+        else afterChange();
+      }else{notifyUI();send(0,{kind:'sync'});}
+    }catch(e){fatal('ENGINE_ERROR',e);}
+    return true;
+  }
+  function submit({seat=visibleSeat,action,revision:rev}={}){
+    if(!ctx||phase!=='running'||waiting||!ctx.humans.includes(seat)||(!ctx.local&&seat!==ctx.seat)||rev!==revision)return false;
+    try{
+      if(!authority()){
+        if(!remote?.actors.includes(seat)||!networkOnline)return false;
+        const a=publicPacket(action);if(bytes(a)>MAX_ACTION)return false;
+        waiting=true;send(0,{kind:'action',id:rev+':'+(++seq),revision:rev,action:a});notifyUI();return true;
+      }
+      if(!accept(seat,action,rev))return false;
+      afterChange();return true;
+    }catch(e){fatal('ENGINE_ERROR',e);return false;}
+  }
+  function receiveNet(p){
+    if(ctx.mode!=='multiplayer'||!ctx.humans.includes(p.from)||p.from===ctx.seat||!obj(p.data))return;
+    try{
+      const d=publicPacket(p.data);
+      if(authority()){
+        if(d.kind==='sync'){publish(p.from);return;}
+        if(d.kind!=='action')return;
+        // Server-authenticated sender is the only seat authority. Never trust a seat field in data.
+        if(typeof d.id!=='string'||!/^\d{1,15}:\d{1,15}$/.test(d.id)||!d.id.startsWith(revision+':')||lastIds.get(p.from)===d.id||d.revision!==revision){publish(p.from);return;}
+        try{if(!accept(p.from,d.action,d.revision)){publish(p.from);return;}lastIds.set(p.from,d.id);afterChange();}catch(e){fatal('ENGINE_ERROR',e);}return;
+      }
+      if(p.from!==0||d.kind!=='snapshot')return;
+      const v=d.snapshot;
+      if(!obj(v)||!int(v.revision,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(v.actors)||v.actors.some(s=>!int(s,0,ctx.players.length-1))||!obj(v.view)||(v.legalActions!==null&&!Array.isArray(v.legalActions))||v.revision<revision)return;
+      if(packet&&(!v.completion||JSON.stringify(packet)!==JSON.stringify(v.completion)))return;
+      if(v.completion){
+        const q=v.completion;
+        if(q.matchId!==ctx.matchId||q.gameId!==meta.id||q.gameVersion!==meta.version||q.status!=='completed'||!Number.isFinite(q.durationMs)||q.durationMs<0)return;
+        if(v.actors.length)return;
+        resultBody(q,ctx.players.length,true);
+        packet=copy(q);phase='completed';
+      }else {if(!v.actors.length)return;phase='running';}
+      remote=copy(v);revision=v.revision;waiting=false;emitResult();notifyUI();
+    }catch(e){report('NET_PACKET_REJECTED',e.message);}
+  }
+  function receiveStatus(p){
+    if(ctx.mode!=='multiplayer')return;
+    const before=networkOnline;if(typeof p.online==='boolean')networkOnline=p.online;
+    let changed=false;
+    for(const item of Array.isArray(p.seats)?p.seats:[]){
+      if(!ctx.humans.includes(item?.seat)||typeof item.online!=='boolean')continue;
+      const val=item.online&&item.compatible!==false;
+      if(peerStatus.get(item.seat)!==val){peerStatus.set(item.seat,val);if(val&&item.seat!==ctx.seat){changed=true;if(authority())publish(item.seat);}}
+    }
+    if(!authority()&&networkOnline&&(!before||changed)){waiting=false;send(0,{kind:'sync'});}
+    if(authority()&&networkOnline&&!before)publish();
+    if(!networkOnline)waiting=false;
+    notifyUI();
+  }
+  function receive(m){
+    if(!obj(m)||m.protocolVersion!==1||!obj(m.payload))return;
+    const p=m.payload;
+    if(m.type==='START'){start(p);return;}
+    if(!ctx||ctx.local||p.matchId!==ctx.matchId)return;
+    if(m.type==='ACK'&&packet&&resultSent){acked=true;notifyUI();}
+    else if(m.type==='NET_RECEIVE'&&['running','syncing','completed'].includes(phase))receiveNet(p);
+    else if(m.type==='NET_STATUS')try{receiveStatus(p);}catch(e){report('NETWORK_ERROR',e.message);}
+    else if(m.type==='NET_ERROR'){waiting=false;report('NETWORK_ERROR',p.message||p.code||'연결 오류');ui.onStatus?.(info());}
+  }
+  function localStart({seed,players,options={}}={}){
+    if(ctx&&!ctx.local)return false;
+    const s=seed===undefined?Math.floor(Math.random()*0x100000000):seed;
+    return start({matchId:'local-'+clock()+'-'+(++generation),gameId:meta.id,gameVersion:meta.version,mode:'play',seed:s,players,options},true);
+  }
+  function request(type){if(!ctx||ctx.local||!acked||phase!=='completed'||!(type==='REMATCH'?ctx.rematchAllowed:ctx.exitAllowed))return false;output(type,{matchId:ctx.matchId,gameId:meta.id});return true;}
+  const controls=Object.freeze({
+    submit,startLocal:localStart,rematch:()=>request('REMATCH'),exit:()=>request('EXIT'),
+    inspect:()=>({view:currentView(),context:info()}),
+    setLocalSeat(seat){if(!ctx?.local||!ctx.humans.includes(seat))return false;visibleSeat=seat;notifyUI();return true;},
+    retryResult(){if(!packet||acked||ctx.local)return false;output('RESULT',packet);return true;},
+    // Browser wrapper exposes this only in local archive-owned test harness.
+    _testStep(){if(!ctx||phase!=='running'||waiting)return false;const v=currentView();const seat=visibleSeat;if(!ctx.humans.includes(seat)||!v?.actors.includes(seat))return false;
+      const random=rng((Math.imul(revision+1,0x9e3779b9)^seat)>>>0);
+      const action=engine.chooseAction(v,Object.freeze({seat,character:null,skill:5,random,options:copy(ctx.options),test:true}));
+      return submit({seat,action,revision});}
+  });
+  return Object.freeze({receive,controls,ready:()=>emit({type:'READY',protocolVersion:1,payload:{gameId:meta.id,gameVersion:meta.version,...(meta.modes.includes('multiplayer')?{networkVersion:1}:{})}}),destroy:stop});
+}
+function attach({engine,ui,standalone}={}){
+  if(typeof window==='undefined'||typeof document==='undefined')fail('BROWSER_REQUIRED');
+  if(typeof ui?.render!=='function'||typeof standalone!=='function')fail('MISSING_UI_OR_STANDALONE');
+  const tag=document.getElementById('ba-case-manifest');if(!tag)fail('CASE_MANIFEST_MISSING');
+  const manifest=JSON.parse(tag.textContent);
+  let origin=null;
+  if(window.parent!==window){try{const p=window.parent.location.origin;if(p===PROD||(/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(p)&&p===location.origin))origin=p;}catch{try{if(new URL(document.referrer).origin===PROD)origin=PROD;}catch{/* other cross-origin previews are standalone */}}}
+  const w=window,managed=!!origin;
+  let controller;
+  const emit=m=>{if(managed)w.parent.postMessage(m,origin);};
+  // Engine/UI never get access to the transport. Remove the test helper from UI controls.
+  const publicUI={...ui,render:(v,c)=>ui?.render?.(v,c,publicControls)};
+  controller=createController({manifest,engine,ui:publicUI,emit});
+  const {_testStep,...clean}=controller.controls;
+  const publicControls=Object.freeze({...clean,startLocal:(p)=>managed?false:clean.startLocal(p)});
+  if(managed){
+    w.addEventListener('message',e=>{if(e.source===w.parent&&e.origin===origin)controller.receive(e.data);});
+    controller.ready();
+  }else standalone(publicControls);
+  if(/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(location.origin)&&new URL(location.href).searchParams.get('baCaseTest')==='1'){
+      Object.defineProperty(w,'__BAS2_CASE_TEST__',{value:Object.freeze({step:_testStep,inspect:clean.inspect,managed,startLocal:publicControls.startLocal}),configurable:false});
+  }
+  return publicControls;
+}
+return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
+});
+</script>
+<script type="application/json" id="ba-case-manifest">{"id":"cartographers","nameKo":"지도제작자들","nameEn":"Cartographers","version":"1.0.2","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":6,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
 <div id="app">
@@ -1278,8 +1585,8 @@ function getUniqueOrientations(coords) {
 // Grid helpers
 function createBoard(mapId = 'A') {
   const map = MAPS[mapId] || MAPS.A;
-  const grid = Array.from({ length: GRID_SIZE }, () => new Uint8Array(GRID_SIZE));
-  const ruins = Array.from({ length: GRID_SIZE }, () => new Uint8Array(GRID_SIZE));
+  const grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
+  const ruins = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
   for (const [r, c] of map.mountains) grid[r][c] = TERRAINS.MOUNTAIN;
   for (const [r, c] of map.wastelands) grid[r][c] = TERRAINS.WASTELAND;
   for (const [r, c] of map.ruins) ruins[r][c] = 1;
@@ -1289,7 +1596,7 @@ function createBoard(mapId = 'A') {
 function cloneBoard(b) {
   return {
     mapId: b.mapId,
-    grid: b.grid.map((row) => new Uint8Array(row)),
+    grid: b.grid.map((row) => Array.from(row)),
     ruins: b.ruins,
     mountains: b.mountains,
     coins: b.coins,
@@ -1421,7 +1728,7 @@ function getLegalPlacements(board, card, ruinsActive = false) {
 
 // BFS clusters for a target terrain
 function getClusters(grid, targetTerrain) {
-  const visited = Array.from({ length: GRID_SIZE }, () => new Uint8Array(GRID_SIZE));
+  const visited = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
   const clusters = [];
   for (let r = 0; r < GRID_SIZE; r++) {
     for (let c = 0; c < GRID_SIZE; c++) {
@@ -1680,7 +1987,7 @@ function scoreCard(board, cardId) {
       return pts;
     }
     case 'lost_barony': {
-      const dp = Array.from({ length: GRID_SIZE }, () => new Uint8Array(GRID_SIZE));
+      const dp = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(0));
       let best = 0;
       for (let r = 0; r < GRID_SIZE; r++) {
         for (let c = 0; c < GRID_SIZE; c++) {
@@ -2496,52 +2803,20 @@ function highlightPreview(anchor) {
 function confirmMove(explicitAnchor = null) {
   const useAnchor = explicitAnchor || selectedAnchor;
   if (!isPreviewValid(useAnchor)) return;
-  if (netMode) {
-    if (netSubmittedMyTurn || state.finished) return;
-    const moveData = {
-      kind: 'SUBMIT_MOVE',
-      actionId: `mv_${netSeat}_${netRevision}_${Date.now()}`,
-      revision: netRevision,
-      shapeIndex: state.shapeIndex,
-      terrain: state.terrain,
-      rot: state.rot,
-      flip: state.flip,
-      anchor: useAnchor,
-    };
-    if (isNetHost()) {
-      hostValidateAndApplyOnlineMove(netSeat, moveData);
-    } else {
-      netSubmittedMyTurn = true;
-      netSend(netHostSeat, moveData);
-      render();
-    }
-    return;
-  }
+  if (!__caseControls || !__caseSnapshot || !state || state.finished || netSubmittedMyTurn) return;
   const card = CARD_BY_ID[state.currentCardId];
+  if (!card) return;
   const abs = getPreviewAbs(useAnchor);
-  lastPlacedCells = new Set(abs.map(([r, c]) => r * 11 + c));
-  const rng = nextRng();
-  if (card.type === 'ambush') {
-    applyPlacement(state.boards[state.ambushTargetSeat], abs, TERRAINS.MONSTER, false);
-    for (let i = 1; i < state.players.length; i++) {
-      const target = (i + card.dir + state.players.length) % state.players.length;
-      const mv = chooseAIMove(state.boards[target], card, state.edicts, state.seasonIndex, state.players[i], false, rng);
-      if (mv) applyPlacement(state.boards[target], mv.coords, TERRAINS.MONSTER, false);
-    }
-    animateFlyingTiles(abs, TERRAINS.MONSTER, 0, true); spawnFxPop('매복!', true); selectedAnchor = null; drawNextCard(); return;
+  const isAmbush = card.type === 'ambush';
+  const terrain = isAmbush ? TERRAINS.MONSTER : (card.terrains.includes(state.terrain) ? state.terrain : card.terrains[0]);
+  const coin = (!isAmbush && !state.isFallback) ? !!card.shapes[state.shapeIndex]?.coin : false;
+  const ok = __caseControls.submit({ action: { coords: abs, terrain, coin }, revision: __caseSnapshot.revision });
+  if (ok) {
+    lastPlacedCells = new Set(abs.map(([r, c]) => r * 11 + c));
+    netSubmittedMyTurn = true;
+    selectedAnchor = null;
+    render();
   }
-  const shapeCoin = state.isFallback ? false : !!card.shapes[state.shapeIndex].coin;
-  const gained = applyPlacement(state.boards[0], abs, state.terrain, shapeCoin);
-  animateFlyingTiles(abs, state.terrain, gained, false); if (gained > 0) spawnFxPop(`+${gained} 코인`);
-  for (let i = 1; i < state.players.length; i++) {
-    const mv = chooseAIMove(state.boards[i], card, state.edicts, state.seasonIndex, state.players[i], state.ruinsActive, rng);
-    if (mv) applyPlacement(state.boards[i], mv.coords, mv.terrain, mv.coin);
-  }
-  state.ruinsActive = false;
-  state.timeSum += card.time;
-  selectedAnchor = null;
-  if (state.timeSum >= SEASONS[state.seasonIndex].threshold || state.deck.length === 0) endSeason();
-  else drawNextCard();
 }
 
 function endSeason() {
@@ -2564,7 +2839,7 @@ function endSeason() {
   const sArt = EMBED_CARDS[s.id] || EMBED_CARDS.card_back;
   playSeasonFanfare();
   showInfo(`${s.nameKo} 결산 완료`, `
-    <img class="zoom-card-art" src="${sArt}" alt="${s.nameKo}" />
+    <img class="zoom-card-art" src=${JSON.stringify(sArt)} alt="${s.nameKo}" />
     <div class="rank-item me"><span>칙령 ${LETTERS[s.edicts[0]]}</span><span>+${mySc.edict1}</span></div>
     <div class="rank-item me"><span>칙령 ${LETTERS[s.edicts[1]]}</span><span>+${mySc.edict2}</span></div>
     <div class="rank-item"><span>동전 (누적)</span><span>+${mySc.coins}</span></div>
@@ -2588,22 +2863,7 @@ function finishGame() {
     if (i > 0 && (r.score !== sorted[i - 1].score || r.monsterPenalty !== sorted[i - 1].monsterPenalty)) rank = i + 1;
     r.rank = rank;
   });
-  if (bas2Mode && bas2MatchId) {
-    const msg = {
-      type: 'RESULT',
-      protocolVersion: 1,
-      payload: {
-        matchId: bas2MatchId,
-        gameId: GAME_ID,
-        gameVersion: GAME_VERSION,
-        status: 'completed',
-        durationMs: Date.now() - state.startedAt,
-        ranking: totals.map((t) => ({ seat: t.seat, rank: sorted.find((x) => x.seat === t.seat).rank, score: t.score })),
-      },
-    };
-    localStorage.setItem(PENDING_KEY, JSON.stringify(msg));
-    window.parent.postMessage(msg, bas2Origin || '*');
-  }
+
   state.finalSorted = sorted;
   sorted.forEach((r) => { if (state.players[r.seat]?.isBot) setSeatExpression(r.seat, r.rank === 1 ? 'happy' : 'defeated'); });
   playSeasonFanfare();
@@ -2787,23 +3047,23 @@ function renderExploreCardOnly() {
     let cells = '';
     for (let r = 0; r <= maxR; r++) for (let c = 0; c <= maxC; c++) {
       if (set.has(`${r},${c}`)) {
-        cells += `<div class="mini-tile-sq" style="width:${sq}px;height:${sq}px"><img src="${shapeTileUrl}" alt="" /></div>`;
+        cells += `<div class="mini-tile-sq" style="width:${sq}px;height:${sq}px"><img src=${JSON.stringify(shapeTileUrl)} alt="" /></div>`;
       } else {
         cells += `<div class="mini-tile-sq empty" style="width:${sq}px;height:${sq}px"></div>`;
       }
     }
     return `<div class="drag-shape-item ${state.shapeIndex === sIdx ? 'sel' : ''}" data-drag-shape="${sIdx}" aria-label="도형 ${sIdx + 1} 드래그 배치">
       <div class="mini-shape" style="grid-template-columns:repeat(${maxC + 1},${sq}px)">${cells}</div>
-      ${sh.coin ? `<img class="coin-badge-img" src="${EMBED_BADGES.coin_plus1}" alt="+1" />` : ''}
+      ${sh.coin ? `<img class="coin-badge-img" src=${JSON.stringify(EMBED_BADGES.coin_plus1)} alt="+1" />` : ''}
     </div>`;
   }).join('');
   const frameImg = isAmbush ? EMBED_FRAMES.ambush : EMBED_FRAMES.explore;
   expEl.innerHTML = `
     <div class="exp-art-window" onclick="openCurrentCardZoom()">
-      <img class="card-face" src="${cArt}" alt="${card.nameKo}" />
+      <img class="card-face" src=${JSON.stringify(cArt)} alt="${card.nameKo}" />
     </div>
-    <img class="exp-frame-overlay" src="${frameImg}" alt="" />
-    <img class="exp-time-badge" src="${tBadge}" alt="${card.time}" />
+    <img class="exp-frame-overlay" src=${JSON.stringify(frameImg)} alt="" />
+    <img class="exp-time-badge" src=${JSON.stringify(tBadge)} alt="${card.time}" />
     <div class="exp-shapes-bottom">${shapesHtml}</div>
     <div class="drag-hint">끌기 / 맵 터치</div>
   `;
@@ -2828,7 +3088,7 @@ function render() {
     if (seat === 0) cls.push('me');
     if (seat === viewSeat) cls.push('viewing');
     const thumbSrc = resolvePlayerPortrait(p, seat);
-    return `<button class="${cls.join(' ')}" onclick="openPlayerInspect(${seat})"><img class="opp-thumb" src="${thumbSrc}" alt="" onerror="this.src='data:image/webp;base64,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'" />${escHtml(p.name)} <span class="opp-sc">${pPast + pCur}</span></button>`;
+    return `<button class="${cls.join(' ')}" onclick="openPlayerInspect(${seat})"><img class="opp-thumb" src=${JSON.stringify(thumbSrc)} alt="" onerror="this.src='data:image/webp;base64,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'" />${escHtml(p.name)} <span class="opp-sc">${pPast + pCur}</span></button>`;
   }).join('');
   document.getElementById('seasonTitle').textContent = `${season.nameKo} ${Math.min(state.timeSum, season.threshold)}/${season.threshold}`;
   document.getElementById('seasonArtBg').src = EMBED_CARDS[season.id] || EMBED_CARDS.spring;
@@ -2842,8 +3102,8 @@ function render() {
     const sc = scoreCard(myBoard, eid);
     const art = EMBED_CARDS[eid] || EMBED_CARDS.card_back;
     return `<div class="edict-card ${active ? 'active' : ''}" onclick="openEdictZoom(${idx})">
-      <div class="card-clip"><img class="card-art-bg" src="${art}" alt="" /></div>
-      <img class="edict-emblem" src="${EMBLEM_IMGS[idx]}" alt="${LETTERS[idx]}" />
+      <div class="card-clip"><img class="card-art-bg" src=${JSON.stringify(art)} alt="" /></div>
+      <img class="edict-emblem" src=${JSON.stringify(EMBLEM_IMGS[idx])} alt="${LETTERS[idx]}" />
       <div class="edict-score-pill">+${sc}</div>
     </div>`;
   }).join('');
@@ -2894,9 +3154,9 @@ function render() {
       if (lastPlacedCells.has(key)) cls += ' pop-in';
       let imgTag = '';
       if (cell !== TERRAINS.EMPTY) {
-        imgTag = `<img class="tile-img" src="${TILE_IMG[cell]}" alt="" />`;
+        imgTag = `<img class="tile-img" src=${JSON.stringify(TILE_IMG[cell])} alt="" />`;
       } else if (isRuin) {
-        imgTag = `<img class="ruin-img" src="${EMBED_TILES.ruins}" alt="" />`;
+        imgTag = `<img class="ruin-img" src=${JSON.stringify(EMBED_TILES.ruins)} alt="" />`;
       }
       html += `<div class="${cls}" data-drop="1" data-r="${r}" data-c="${c}">${imgTag}</div>`;
     }
@@ -2934,11 +3194,11 @@ function render() {
 
   const tEl = document.getElementById('terrainToggles');
   if (isAmbush) {
-    tEl.innerHTML = `<button class="t-btn sel"><img src="${EMBED_TILES.monster}" alt="몬스터" /></button>`;
+    tEl.innerHTML = `<button class="t-btn sel"><img src=${JSON.stringify(EMBED_TILES.monster)} alt="몬스터" /></button>`;
   } else {
     const tList = state.isFallback ? PLAYABLE_TERRAINS : (card?.terrains || []);
     tEl.innerHTML = tList.map((t) =>
-      `<button class="t-btn ${state.terrain === t ? 'sel' : ''}" onclick="selectTerrain(${t})"><img src="${TILE_IMG[t]}" alt="" /></button>`
+      `<button class="t-btn ${state.terrain === t ? 'sel' : ''}" onclick="selectTerrain(${t})"><img src=${JSON.stringify(TILE_IMG[t])} alt="" /></button>`
     ).join('');
   }
 
@@ -3096,7 +3356,7 @@ function renderEdictExample(eid) {
         if (c === 0) cls.push('edge-left');
         if (c === 4) cls.push('edge-right');
       }
-      const imgHtml = t ? `<img src="${EMBED_TILES[t]}" alt="" />` : '';
+      const imgHtml = t ? `<img src=${JSON.stringify(EMBED_TILES[t])} alt="" />` : '';
       const ptsHtml = pts ? `<span class="ex-pts">${pts}</span>` : '';
       cells += `<div class="${cls.join(' ')}">${imgHtml}${ptsHtml}</div>`;
     }
@@ -3115,8 +3375,8 @@ window.openEdictZoom = (idx) => {
   const sc = scoreCard(state.boards[scSeat], eid);
   const art = EMBED_CARDS[eid] || EMBED_CARDS.card_back;
   showInfo(ec.nameKo, `
-    <div class="zoom-emblem-row"><img src="${EMBLEM_IMGS[idx]}" alt="${LETTERS[idx]}" /></div>
-    <img class="zoom-card-art" src="${art}" alt="${ec.nameKo}" />
+    <div class="zoom-emblem-row"><img src=${JSON.stringify(EMBLEM_IMGS[idx])} alt="${LETTERS[idx]}" /></div>
+    <img class="zoom-card-art" src=${JSON.stringify(art)} alt="${ec.nameKo}" />
     <p>${ec.desc}</p>
     ${renderEdictExample(eid)}
     <div class="rank-item me"><span>현재 예상 점수</span><span>+${sc}점</span></div>
@@ -3128,8 +3388,8 @@ window.openCurrentCardZoom = () => {
   const art = EMBED_CARDS[card.id] || EMBED_CARDS.card_back;
   const tBadge = TIME_IMGS[card.time] || TIME_IMGS[1];
   showInfo(card.nameKo, `
-    <div class="zoom-emblem-row"><img src="${tBadge}" alt="${card.time}" /></div>
-    <img class="zoom-card-art" src="${art}" alt="${card.nameKo}" />
+    <div class="zoom-emblem-row"><img src=${JSON.stringify(tBadge)} alt="${card.time}" /></div>
+    <img class="zoom-card-art" src=${JSON.stringify(art)} alt="${card.nameKo}" />
     <p style="text-align:center;">${card.type === 'ambush' ? '매복 몬스터 카드' : '탐험 카드'}</p>
   `);
 };
@@ -3199,211 +3459,246 @@ function openBas2MapSelect(payload) {
   if (resumeBtn) resumeBtn.style.display = 'none';
   document.getElementById('setupModal').classList.add('show');
 }
+// === BAS2 CASE 0.1.1 ADAPTER ===
+let __caseControls = null, __caseSnapshot = null, __caseContext = null;
+let __caseLastMatch = null, __caseLastRev = -1, __caseEndShown = false;
+function baManaged() { return !!(__caseContext && __caseContext.mode !== 'standalone'); }
+
 document.getElementById('btnStart').onclick = () => {
-  if (pendingBas2Start) {
-    const p = pendingBas2Start;
-    pendingBas2Start = null;
-    initGame({ count: p.players.length, mapId: cfgMap, seed: p.seed ?? Date.now(), players: p.players });
-    return;
-  }
-  initGame({ count: cfgCount, mapId: cfgMap, difficulty: cfgDiff });
+  if (baManaged() || !__caseControls) return;
+  const count = Number(document.querySelector('#optPlayers .seg-btn.active')?.dataset.val || 4);
+  const mapId = document.querySelector('#optMap .seg-btn.active')?.dataset.val || 'A';
+  const diff = document.querySelector('#optDiff .seg-btn.active')?.dataset.val || 'normal';
+  const sk = diff === 'easy' ? 3 : diff === 'hard' ? 9 : 6;
+  const players = Array.from({ length: count }, (_, i) => i === 0
+    ? { seat: 0, type: 'human', name: '나' }
+    : { seat: i, type: 'ai', character: { id: 'ai-' + i, name: (AI_CHARACTERS[(i - 1) % AI_CHARACTERS.length]?.name || ('AI ' + i)), skill: sk, traits: { aggression: 5, risk: 5, patience: 5 } } });
+  document.getElementById('setupModal').classList.remove('show');
+  __caseControls.startLocal({
+    seed: (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0,
+    players,
+    options: { mapId }
+  });
 };
-const saved = loadState();
-if (saved) {
-  const btn = document.getElementById('btnResume');
-  btn.style.display = 'block';
-  btn.onclick = () => { state = saved; document.getElementById('setupModal').classList.remove('show'); render(); };
-}
 
-function isNetHost() { return netMode && netSeat === netHostSeat; }
-function isNetGuest() { return netMode && netSeat !== netHostSeat; }
-function getLocalSeat() { return netMode ? netSeat : 0; }
+function netSend() { return false; }
 
-function netSend(to, data) {
-  if (!bas2Mode || !bas2MatchId || window.parent === window) return false;
-  const env = { type: 'NET_SEND', protocolVersion: 1, payload: { matchId: bas2MatchId, to, data } };
-  try {
-    const raw = JSON.stringify(env);
-    if (raw.length > 65536) {
-      netErrorMsg = '네트워크 전송 한도(64KiB) 초과';
-      render();
-      return false;
+function cgDrawNext(st) {
+  const rng = () => mulberry32(st.rngState++)();
+  while (st.deck.length > 0) {
+    const cid = st.deck.pop();
+    const card = CARD_BY_ID[cid];
+    if (card.type === 'ruins') { st.ruinsActive = true; continue; }
+    st.currentCardId = cid;
+    if (card.type === 'ambush') {
+      st.unresolvedAmbushes = st.unresolvedAmbushes.filter(id => id !== cid);
     }
-    window.parent.postMessage(env, bas2Origin || '*');
-    return true;
-  } catch { return false; }
+    return;
+  }
+  cgEndSeason(st);
 }
 
-function buildPublicSnapshot(forSeat) {
-  if (!state) return null;
-  const card = CARD_BY_ID[state.currentCardId];
-  const n = state.players.length;
-  const ambushTarget = (card && card.type === 'ambush') ? (forSeat + card.dir + n) % n : forSeat;
-  // Strictly strip ALL hidden info (deck, ambushPool, carriedAmbushes, unresolvedAmbushes, rngState, seed) AND portraits!
-  return {
-    kind: 'STATE',
-    revision: netRevision,
-    mapId: state.mapId,
-    edicts: state.edicts,
-    seasonIndex: state.seasonIndex,
-    timeSum: state.timeSum,
-    ruinsActive: state.ruinsActive,
-    currentCardId: state.currentCardId,
-    seasonLogs: state.seasonLogs,
-    finished: state.finished,
-    finalSorted: state.finalSorted || null,
-    boards: state.boards,
-    submittedSeats: Object.keys(netPendingMoves).map(Number),
-    ambushTargetSeat: ambushTarget,
-  };
+function cgEndSeason(st) {
+  const s = SEASONS[st.seasonIndex];
+  const scores = st.boards.map(b => {
+    const sc = scoreSeason(b, st.edicts, st.seasonIndex);
+    b.totalMonsterPenalty += sc.monsterPenalty;
+    return sc;
+  });
+  st.seasonLogs.push({ season: s.nameKo, scores });
+  if (st.seasonIndex >= 3) {
+    st.finished = true;
+    const totals = st.boards.map((b, seat) => ({
+      seat,
+      name: `P${seat + 1}`,
+      score: st.seasonLogs.reduce((acc, l) => acc + l.scores[seat].total, 0),
+      monsterPenalty: b.totalMonsterPenalty
+    }));
+    const sorted = totals.slice().sort((a, b) => b.score - a.score || a.monsterPenalty - b.monsterPenalty);
+    let rank = 1;
+    sorted.forEach((r, i) => {
+      if (i > 0 && (r.score !== sorted[i - 1].score || r.monsterPenalty !== sorted[i - 1].monsterPenalty)) rank = i + 1;
+      r.rank = rank;
+    });
+    st.finalSorted = sorted;
+    return;
+  }
+  st.carriedAmbushes = st.deck
+    .filter(id => CARD_BY_ID[id].type === 'ambush' && st.unresolvedAmbushes.includes(id))
+    .map(id => CARD_BY_ID[id]);
+  st.seasonIndex++;
+  st.timeSum = 0;
+  st.ruinsActive = false;
+  const nextAmb = st.ambushPool.pop();
+  if (nextAmb) st.unresolvedAmbushes.push(nextAmb);
+  st.deck = makeDeck(mulberry32(st.rngState++), st.carriedAmbushes, nextAmb ? CARD_BY_ID[nextAmb] : null).map(c => c.id);
+  cgDrawNext(st);
 }
 
-function hostAutoSubmitAIMoves() {
-  if (!isNetHost() || !state || state.finished) return;
-  const card = CARD_BY_ID[state.currentCardId];
-  if (!card) return;
-  const n = state.players.length;
+function cgTargetSeat(st, seat) {
+  const card = CARD_BY_ID[st.currentCardId];
+  const n = st.boards.length;
+  return (card && card.type === 'ambush') ? (seat + card.dir + n) % n : seat;
+}
+
+function cgValidateMove(st, seat, action) {
+  if (!st || st.finished || !action || typeof action !== 'object') return false;
+  if (st.pendingMoves && st.pendingMoves[seat]) return false;
+  const card = CARD_BY_ID[st.currentCardId];
+  if (!card) return false;
+  if (!Array.isArray(action.coords)) return false;
+  if (action.coords.length === 0) return getLegalPlacements(st.boards[cgTargetSeat(st, seat)], card, false).length === 0;
+  for (const pt of action.coords) {
+    if (!Array.isArray(pt) || pt.length !== 2 || !Number.isInteger(pt[0]) || !Number.isInteger(pt[1])) return false;
+  }
+  const targetSeat = cgTargetSeat(st, seat);
+  const targetBoard = st.boards[targetSeat];
   const isAmbush = card.type === 'ambush';
-  for (let s = 0; s < n; s++) {
-    const pl = state.players[s];
-    if (!pl?.isBot || netPendingMoves[s]) continue;
-    const targetSeat = isAmbush ? (s + card.dir + n) % n : s;
-    const mv = chooseAIMove(state.boards[targetSeat], card, state.edicts, state.seasonIndex, pl, state.ruinsActive, nextRng);
-    if (mv) {
-      netPendingMoves[s] = { ok: true, targetSeat, coords: mv.coords, terrain: isAmbush ? TERRAINS.MONSTER : mv.terrain, shapeCoin: !isAmbush && !!mv.coin, isAmbush };
+  const keyOf = pts => pts.slice().sort((a,b) => a[0]-b[0] || a[1]-b[1]).map(x => x[0]+','+x[1]).join(';');
+  const targetKey = keyOf(action.coords);
+  const legal = getLegalPlacements(targetBoard, card, !isAmbush && st.ruinsActive);
+  if (legal.length === 0) return action.coords.length === 0;
+  return legal.some(pl => keyOf(pl.coords) === targetKey);
+}
+
+const caseEngine = {
+  create({ seed, players, options }) {
+    const s0 = (Number(seed) >>> 0) || 1;
+    const rng = mulberry32(s0);
+    const n = Array.isArray(players) && players.length >= 2 ? players.length : 4;
+    const mapId = options?.mapId === 'B' ? 'B' : 'A';
+    const edicts = [SCORING_CARDS.forest[Math.floor(rng()*4)].id, SCORING_CARDS.village[Math.floor(rng()*4)].id, SCORING_CARDS.water_farm[Math.floor(rng()*4)].id, SCORING_CARDS.arrangement[Math.floor(rng()*4)].id];
+    const ambushPool = shuffle(AMBUSH_CARDS.map(c => c.id), rng);
+    const firstAmbush = ambushPool.pop();
+    const deck = makeDeck(rng, [], firstAmbush ? CARD_BY_ID[firstAmbush] : null).map(c => c.id);
+    const st = {
+      rngState: Math.floor(rng() * 1e9) + 1,
+      mapId,
+      edicts,
+      playerCount: n,
+      boards: Array.from({ length: n }, () => createBoard(mapId)),
+      seasonIndex: 0,
+      timeSum: 0,
+      deck,
+      ambushPool,
+      carriedAmbushes: [],
+      unresolvedAmbushes: firstAmbush ? [firstAmbush] : [],
+      ruinsActive: false,
+      currentCardId: null,
+      seasonLogs: [],
+      pendingMoves: {},
+      finished: false,
+      finalSorted: null,
+    };
+    cgDrawNext(st);
+    return st;
+  },
+  actors(st) {
+    if (!st || st.finished) return [];
+    const out = [];
+    for (let i = 0; i < st.playerCount; i++) {
+      if (!st.pendingMoves || !st.pendingMoves[i]) out.push(i);
     }
-  }
-  netSubmittedSeats = Object.keys(netPendingMoves).map(Number);
-}
-
-function hostBroadcastState() {
-  if (!isNetHost() || !state) return;
-  netSubmittedSeats = Object.keys(netPendingMoves).map(Number);
-  for (let s = 1; s < state.players.length; s++) {
-    if (state.players[s]?.isBot) continue;
-    netSend(s, buildPublicSnapshot(s));
-  }
-}
-
-function transformShape(coords, rot = 0, flip = 0) {
-  let out = coords.map(([r, c]) => [r, c]);
-  if (flip) out = flipCoordsH(out);
-  for (let i = 0; i < rot; i++) out = rotateCoords90(out);
-  return normalizeCoords(out);
-}
-function isValidPlacement(board, coords, requireRuin = false) {
-  return canPlace(board, coords, requireRuin);
-}
-function canPlaceAnyShape(board, card, requireRuin = false) {
-  if (!board || !card || !Array.isArray(card.shapes)) return false;
-  for (const sh of card.shapes) {
-    for (const o of getUniqueOrientations(sh.coords)) {
-      let maxR = 0, maxC = 0;
-      for (const [r, c] of o) { if (r > maxR) maxR = r; if (c > maxC) maxC = c; }
-      for (let br = 0; br < GRID_SIZE - maxR; br++) {
-        for (let bc = 0; bc < GRID_SIZE - maxC; bc++) {
-          if (canPlace(board, o.map(([dr, dc]) => [br + dr, bc + dc]), requireRuin)) return true;
-        }
-      }
+    return out;
+  },
+  view(st, seat) {
+    const card = CARD_BY_ID[st.currentCardId];
+    const n = st.playerCount;
+    const ambushTarget = (card && card.type === 'ambush') ? (seat + card.dir + n) % n : seat;
+    return {
+      kind: 'STATE',
+      mapId: st.mapId,
+      edicts: st.edicts.slice(),
+      seasonIndex: st.seasonIndex,
+      timeSum: st.timeSum,
+      ruinsActive: st.ruinsActive,
+      currentCardId: st.currentCardId,
+      seasonLogs: JSON.parse(JSON.stringify(st.seasonLogs)),
+      finished: st.finished,
+      finalSorted: st.finalSorted ? JSON.parse(JSON.stringify(st.finalSorted)) : null,
+      boards: JSON.parse(JSON.stringify(st.boards)),
+      submittedSeats: Object.keys(st.pendingMoves || {}).map(Number),
+      ambushTargetSeat: ambushTarget,
+    };
+  },
+  legalActions(st, seat) {
+    if (!st || st.finished || (st.pendingMoves && st.pendingMoves[seat])) return [];
+    const card = CARD_BY_ID[st.currentCardId];
+    if (!card) return [];
+    const targetBoard = st.boards[cgTargetSeat(st, seat)];
+    const isAmbush = card.type === 'ambush';
+    const placements = getLegalPlacements(targetBoard, card, !isAmbush && st.ruinsActive);
+    const out = [];
+    for (const pl of placements.slice(0, 60)) {
+      const t = isAmbush ? TERRAINS.MONSTER : (card.terrains[0] || TERRAINS.FOREST);
+      out.push({ coords: pl.coords, terrain: t, coin: !isAmbush && !!pl.coin });
     }
+    return out;
+  },
+  validateAction(st, seat, action) {
+    return cgValidateMove(st, seat, action);
+  },
+  apply(st, seat, action) {
+    const next = JSON.parse(JSON.stringify(st));
+    if (!cgValidateMove(next, seat, action)) return next;
+    const card = CARD_BY_ID[next.currentCardId];
+    const isAmbush = card.type === 'ambush';
+    const targetSeat = cgTargetSeat(next, seat);
+    const terrain = isAmbush ? TERRAINS.MONSTER : (card.terrains.includes(action.terrain) ? action.terrain : card.terrains[0]);
+    const shapeCoin = !isAmbush && !!action.coin;
+    next.pendingMoves[seat] = { targetSeat, coords: action.coords, terrain, shapeCoin };
+    if (Object.keys(next.pendingMoves).length < next.playerCount) return next;
+    for (let s = 0; s < next.playerCount; s++) {
+      const mv = next.pendingMoves[s];
+      if (mv) applyPlacement(next.boards[mv.targetSeat], mv.coords, mv.terrain, mv.shapeCoin);
+    }
+    next.pendingMoves = {};
+    if (isAmbush) {
+      cgDrawNext(next);
+      return next;
+    }
+    next.ruinsActive = false;
+    next.timeSum += card.time;
+    if (next.timeSum >= SEASONS[next.seasonIndex].threshold || next.deck.length === 0) {
+      cgEndSeason(next);
+    } else {
+      cgDrawNext(next);
+    }
+    return next;
+  },
+  chooseAction(snapshot, { seat, character, skill, random }) {
+    const v = snapshot && snapshot.view;
+    if (!v || v.finished) return null;
+    if ((v.submittedSeats || []).includes(seat)) return null;
+    const card = CARD_BY_ID[v.currentCardId];
+    if (!card) return null;
+    const isAmbush = card.type === 'ambush';
+    const n = v.boards.length;
+    const targetSeat = isAmbush ? (seat + card.dir + n) % n : seat;
+    const pl = { skill: skill ?? character?.skill ?? 5, traits: character?.traits || { aggression: 5, risk: 5, patience: 5 } };
+    const rnd = random || Math.random;
+    const mv = chooseAIMove(v.boards[targetSeat], card, v.edicts, v.seasonIndex, pl, !isAmbush && v.ruinsActive, rnd);
+    if (mv && Array.isArray(mv.coords) && mv.coords.length) {
+      return { coords: mv.coords, terrain: isAmbush ? TERRAINS.MONSTER : mv.terrain, coin: !isAmbush && !!mv.coin };
+    }
+    const leg = snapshot.legalActions || [];
+    return leg[0] || { coords: [], terrain: TERRAINS.MONSTER, coin: false };
+  },
+  result(st) {
+    if (!st || !st.finished || !st.finalSorted) return null;
+    return {
+      ranking: st.finalSorted.map(r => ({ seat: r.seat, rank: r.rank, score: r.score }))
+    };
   }
-  return false;
-}
+};
 
-function validateNetMove(fromSeat, data) {
-  if (!state || state.finished) return { ok: false, reason: 'GAME_FINISHED' };
-  const card = CARD_BY_ID[state.currentCardId];
-  if (!card) return { ok: false, reason: 'NO_CARD' };
-  if (data.revision !== netRevision) return { ok: false, reason: 'STALE_REVISION' };
-  if (!data.anchor || typeof data.anchor.r !== 'number' || typeof data.anchor.c !== 'number') return { ok: false, reason: 'BAD_ANCHOR' };
-  const n = state.players.length;
-  const isAmbush = card.type === 'ambush';
-  const targetSeat = isAmbush ? (fromSeat + card.dir + n) % n : fromSeat;
-  const targetBoard = state.boards[targetSeat];
-  const shapeIdx = Number(data.shapeIndex) || 0;
-  const rot = ((Number(data.rot) || 0) % 4 + 4) % 4;
-  const flip = data.flip ? 1 : 0;
-  const mustRuin = !isAmbush && state.ruinsActive && hasEmptyRuin(targetBoard);
-  const canNormal = isAmbush ? canPlaceAnyShape(targetBoard, card, false) : canPlaceAnyShape(targetBoard, card, mustRuin);
-  const isFallback = !canNormal;
-  let coords;
-  let terrain;
-  let shapeCoin = false;
-  if (isFallback) {
-    coords = [[data.anchor.r, data.anchor.c]];
-    terrain = isAmbush ? TERRAINS.MONSTER : (card.terrains.includes(data.terrain) ? data.terrain : card.terrains[0]);
-  } else {
-    const sh = card.shapes[shapeIdx];
-    if (!sh) return { ok: false, reason: 'BAD_SHAPE' };
-    const rel = transformShape(sh.coords, rot, flip);
-    coords = rel.map(([dr, dc]) => [data.anchor.r + dr, data.anchor.c + dc]);
-    terrain = isAmbush ? TERRAINS.MONSTER : (card.terrains.includes(data.terrain) ? data.terrain : card.terrains[0]);
-    shapeCoin = !isAmbush && !!sh.coin;
-  }
-  if (!isValidPlacement(targetBoard, coords, !isFallback && mustRuin)) return { ok: false, reason: 'INVALID_PLACEMENT' };
-  return { ok: true, targetSeat, coords, terrain, shapeCoin, isAmbush };
-}
-
-function hostValidateAndApplyOnlineMove(fromSeat, data) {
-  if (!isNetHost() || !state) return;
-  const actionId = String(data.actionId || '');
-  if (!actionId) return;
-  if (!netSeenActions[fromSeat]) netSeenActions[fromSeat] = new Set();
-  if (netSeenActions[fromSeat].has(actionId)) return; // deduplicate
-  const v = validateNetMove(fromSeat, data);
-  if (!v.ok) {
-    if (fromSeat !== netHostSeat) netSend(fromSeat, { kind: 'MOVE_REJECTED', actionId, reason: v.reason, revision: netRevision });
-    return;
-  }
-  netSeenActions[fromSeat].add(actionId);
-  netPendingMoves[fromSeat] = v;
-  hostAutoSubmitAIMoves();
-  netSubmittedSeats = Object.keys(netPendingMoves).map(Number);
-  if (fromSeat === netSeat) netSubmittedMyTurn = true;
-  if (Object.keys(netPendingMoves).length < state.players.length) {
-    hostBroadcastState();
-    render();
-    return;
-  }
-  // All players submitted! Authoritatively commit simultaneous turn
-  const card = CARD_BY_ID[state.currentCardId];
-  for (let s = 0; s < state.players.length; s++) {
-    const mv = netPendingMoves[s];
-    if (mv) applyPlacement(state.boards[mv.targetSeat], mv.coords, mv.terrain, mv.shapeCoin);
-  }
-  netPendingMoves = {};
-  netSubmittedMyTurn = false;
-  netSubmittedSeats = [];
-  selectedAnchor = null;
-  if (card.type === 'ambush') {
-    netRevision++;
-    spawnFxPop('매복 완료!', true);
-    drawNextCard();
-    hostAutoSubmitAIMoves();
-    hostBroadcastState();
-    return;
-  }
-  state.ruinsActive = false;
-  state.timeSum += card.time;
-  netRevision++;
-  if (state.timeSum >= SEASONS[state.seasonIndex].threshold || state.deck.length === 0) {
-    endSeason();
-  } else {
-    drawNextCard();
-  }
-  hostAutoSubmitAIMoves();
-  hostBroadcastState();
-}
-
-function applyGuestSnapshot(snap) {
-  if (!isNetGuest() || !snap || snap.kind !== 'STATE') return;
-  if (typeof snap.revision === 'number' && snap.revision < netRevision) return;
+function applyCaseView(snap, context) {
   const prevCard = state?.currentCardId;
-  netRevision = snap.revision ?? netRevision;
   netSubmittedSeats = Array.isArray(snap.submittedSeats) ? snap.submittedSeats : [];
   netSubmittedMyTurn = netSubmittedSeats.includes(netSeat);
   netErrorMsg = '';
   const prevPlayers = state?.players || [];
+  const finalSorted = snap.finalSorted ? snap.finalSorted.map(r => ({ ...r, name: prevPlayers[r.seat]?.name || r.name })) : null;
   state = {
     seed: 0, rngState: 0,
     mapId: snap.mapId, edicts: snap.edicts, players: prevPlayers,
@@ -3419,7 +3714,7 @@ function applyGuestSnapshot(snap) {
     ambushTargetSeat: snap.ambushTargetSeat ?? netSeat,
     seasonLogs: snap.seasonLogs || [],
     finished: !!snap.finished,
-    finalSorted: snap.finalSorted || null,
+    finalSorted,
     startedAt: state?.startedAt || Date.now(),
   };
   if (snap.currentCardId && snap.currentCardId !== prevCard) {
@@ -3430,126 +3725,69 @@ function applyGuestSnapshot(snap) {
       selectedAnchor = null;
       const myB = state.boards[state.ambushTargetSeat];
       const mustR = card.type !== 'ambush' && state.ruinsActive && hasEmptyRuin(myB);
-      state.isFallback = !canPlaceAnyShape(myB, card, mustR);
+      const _lp = getLegalPlacements(myB, card, mustR); state.isFallback = _lp.length > 0 && !!_lp[0].isFallback;
     }
   }
-  if (state.finished && state.finalSorted) {
+  render();
+  if (state.finished && state.finalSorted && !__caseEndShown) {
+    __caseEndShown = true;
     openFinalResults();
   }
-  render();
 }
 
-function guestRequestState() {
-  if (!isNetGuest()) return;
-  netSend(netHostSeat, { kind: 'REQUEST_STATE', actionId: `req_${netSeat}_${Date.now()}` });
+const caseUi = {
+  render(snapshot, context, controls) {
+    __caseControls = controls;
+    __caseSnapshot = snapshot;
+    __caseContext = context;
+    bas2Mode = baManaged();
+    netMode = true;
+    netSeat = context.seat ?? 0;
+    netHostSeat = 0;
+
+    if (context.matchId !== __caseLastMatch) {
+      __caseLastMatch = context.matchId;
+      __caseLastRev = -1;
+      __caseEndShown = false;
+      resetCartDialogue();
+      const roster = normalizeRoster(context.players || [], (context.players || []).length || 4, 'normal');
+      state = {
+        seed: 0, rngState: 0, mapId: context.options?.mapId || 'A',
+        edicts: ['sentinel_wood', 'wildholds', 'canal_lake', 'borderlands'],
+        players: roster, boards: roster.map(() => createBoard(context.options?.mapId || 'A')),
+        seasonIndex: 0, timeSum: 0, deck: [], ambushPool: [], carriedAmbushes: [], unresolvedAmbushes: [],
+        ruinsActive: false, currentCardId: null, shapeIndex: 0, terrain: null, rot: 0, flip: 0,
+        isFallback: false, ambushTargetSeat: netSeat, seasonLogs: [], finished: false, startedAt: Date.now(),
+      };
+      viewingSeat = netSeat;
+      document.getElementById('setupModal')?.classList.remove('show');
+      document.getElementById('infoModal')?.classList.remove('show');
+    }
+    if (!snapshot || !snapshot.view) {
+      if (context.phase === 'syncing') { netErrorMsg = '방장 상태 동기화 중...'; render(); }
+      return;
+    }
+    netRevision = snapshot.revision;
+    __caseLastRev = snapshot.revision;
+    applyCaseView(snapshot.view, context);
+  },
+  onStatus(context) {
+    __caseContext = context;
+    if (context.phase === 'syncing') { netErrorMsg = '방장 상태 동기화 중...'; render(); }
+  },
+  onError(err) {
+    netErrorMsg = String(err?.message || '오류가 발생했습니다.');
+    render();
+  }
+};
+
+function caseStandalone(controls) {
+  __caseControls = controls;
+  document.getElementById('setupModal')?.classList.add('show');
 }
 
 mountDragEngine();
-
-window.addEventListener('message', (ev) => {
-  const env = ev.data;
-  if (!env || typeof env !== 'object') return;
-  const payload = env.payload && typeof env.payload === 'object' ? env.payload : env;
-  if (env.type === 'START') {
-    bas2Origin = ev.origin && ev.origin !== 'null' ? ev.origin : '*';
-    if (payload.gameId && payload.gameId !== GAME_ID) {
-      ev.source?.postMessage({ type: 'ERROR', protocolVersion: 1, payload: { matchId: payload.matchId, code: 'GAME_ID_MISMATCH', message: 'Game ID mismatch' } }, bas2Origin);
-      return;
-    }
-    if (payload.gameVersion && payload.gameVersion !== GAME_VERSION) {
-      ev.source?.postMessage({ type: 'ERROR', protocolVersion: 1, payload: { matchId: payload.matchId, code: 'GAME_VERSION_MISMATCH', message: 'Game version mismatch' } }, bas2Origin);
-      return;
-    }
-    // Deduplicate repeated START for active match
-    if (bas2Mode && bas2MatchId && bas2MatchId === payload.matchId && state && !state.finished) return;
-    if (payload.mode === 'auto') {
-      const sim = simulateGame({ seed: payload.seed ?? 1, players: payload.players || [], mapId: payload.options?.mapId || 'A' });
-      ev.source?.postMessage({
-        type: 'RESULT',
-        protocolVersion: 1,
-        payload: {
-          matchId: payload.matchId, gameId: GAME_ID, gameVersion: GAME_VERSION,
-          status: 'completed', durationMs: 0,
-          ranking: sim.ranking.map((r) => ({ seat: r.seat, rank: r.rank, score: r.score })),
-        },
-      }, bas2Origin);
-      return;
-    }
-    bas2Mode = true;
-    bas2MatchId = payload.matchId;
-    if (payload.mode === 'multiplayer' && payload.network?.version === 1) {
-      netMode = true;
-      netSeat = Number(payload.network.seat) || 0;
-      netHostSeat = Number(payload.network.hostSeat) || 0;
-      netRevision = 1;
-      netPendingMoves = {};
-      netSeenActions = {};
-      netSubmittedMyTurn = false;
-      netSubmittedSeats = [];
-      netErrorMsg = '';
-      if (isNetHost()) {
-        initGame({ count: payload.players.length, mapId: payload.options?.mapId || 'A', seed: payload.seed ?? Date.now(), players: payload.players });
-        viewingSeat = 0;
-        hostAutoSubmitAIMoves();
-        hostBroadcastState();
-      } else {
-        resetCartDialogue();
-        const roster = normalizeRoster(payload.players, payload.players.length, 'normal');
-        state = {
-          seed: 0, rngState: 0, mapId: payload.options?.mapId || 'A',
-          edicts: ['sentinel_wood', 'wildholds', 'canal_lake', 'borderlands'],
-          players: roster, boards: roster.map(() => createBoard(payload.options?.mapId || 'A')),
-          seasonIndex: 0, timeSum: 0, deck: [], ambushPool: [], carriedAmbushes: [], unresolvedAmbushes: [],
-          ruinsActive: false, currentCardId: null, shapeIndex: 0, terrain: null, rot: 0, flip: 0,
-          isFallback: false, ambushTargetSeat: netSeat, seasonLogs: [], finished: false, startedAt: Date.now(),
-        };
-        viewingSeat = netSeat;
-        document.getElementById('setupModal').classList.remove('show');
-        render();
-        guestRequestState();
-      }
-      return;
-    }
-    netMode = false;
-    if (payload.options?.mapId === 'A' || payload.options?.mapId === 'B') {
-      initGame({ count: payload.players.length, mapId: payload.options.mapId, seed: payload.seed ?? Date.now(), players: payload.players });
-    } else {
-      openBas2MapSelect(payload);
-    }
-  } else if (env.type === 'ACK' && payload.matchId === bas2MatchId) {
-    localStorage.removeItem(PENDING_KEY);
-  } else if (env.type === 'NET_RECEIVE' && payload.matchId === bas2MatchId) {
-    const from = Number(payload.from);
-    const data = payload.data;
-    if (!data || typeof data !== 'object') return;
-    if (isNetHost()) {
-      if (!Number.isInteger(from) || from <= 0 || from >= (state?.players?.length || 0) || state?.players?.[from]?.isBot) return;
-      if (data.kind === 'REQUEST_STATE') netSend(from, buildPublicSnapshot(from));
-      else if (data.kind === 'SUBMIT_MOVE') hostValidateAndApplyOnlineMove(from, data);
-    } else if (isNetGuest()) {
-      if (data.kind === 'STATE') applyGuestSnapshot(data);
-      else if (data.kind === 'MOVE_REJECTED') {
-        netSubmittedMyTurn = false;
-        netErrorMsg = `행동 거절됨 (${data.reason || 'INVALID'})`;
-        render();
-      }
-    }
-  } else if (env.type === 'NET_STATUS' && payload.matchId === bas2MatchId) {
-    netOnlineCount = Number(payload.count) || 0;
-    if (isNetGuest() && payload.online) guestRequestState();
-  } else if (env.type === 'NET_ERROR' && payload.matchId === bas2MatchId) {
-    netErrorMsg = String(payload.message || '통신 오류');
-    render();
-  }
-});
-
-if (window.parent !== window) {
-  window.parent.postMessage({ type: 'READY', protocolVersion: 1, payload: { gameId: GAME_ID, gameVersion: GAME_VERSION, networkVersion: 1 } }, '*');
-  try {
-    const pending = localStorage.getItem(PENDING_KEY);
-    if (pending) window.parent.postMessage(JSON.parse(pending), '*');
-  } catch {}
-}
+BAS2Case.attach({ engine: caseEngine, ui: caseUi, standalone: caseStandalone });
 </script>
 </body>
 </html>
