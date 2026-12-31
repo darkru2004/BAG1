@@ -781,6 +781,313 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
       .fortune-live-strip .fl-log { display: none !important; }
     }
 </style>
+<script id="ba-case-runtime">
+/* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
+(function(root,factory){
+  'use strict';
+  const api=factory();
+  if(typeof module==='object'&&module.exports) module.exports=api;
+  else Object.defineProperty(root,'BAS2Case',{value:api,writable:false,configurable:false});
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
+'use strict';
+const VERSION='0.1.1', PROTOCOL=1, PROD='https://darkru2004.github.io';
+const MAX_PACKET=60000, MAX_ACTION=12000, AUTO_LIMIT=150000, MAX_STEPS=50000;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const int=(x,a,b)=>Number.isInteger(x)&&x>=a&&x<=b;
+const fail=m=>{throw new Error(m);};
+const bytes=x=>new TextEncoder().encode(JSON.stringify(x)).length;
+function json(x){
+  // JSON is the engine boundary, not a lossy serialization of arbitrary JS.
+  const active=new Set();
+  function check(v){
+    if(v===null||typeof v==='string'||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v)))return;
+    if(typeof v!=='object'||active.has(v))fail('NON_JSON');
+    if(!Array.isArray(v)&&Object.getPrototypeOf(v)!==Object.prototype&&Object.getPrototypeOf(v)!==null)fail('NON_JSON_OBJECT');
+    active.add(v);
+    if(Array.isArray(v)){for(let i=0;i<v.length;i++){if(!own(v,i))fail('SPARSE_JSON');check(v[i]);}}
+    else for(const k of Object.keys(v)){if(['__proto__','constructor','prototype'].includes(k))fail('UNSAFE_KEY');check(v[k]);}
+    active.delete(v);
+  }
+  check(x);return JSON.parse(JSON.stringify(x));
+}
+function frozen(x){if(x&&typeof x==='object'){Object.values(x).forEach(frozen);Object.freeze(x);}return x;}
+const copy=x=>frozen(json(x));
+function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let t=Math.imul(s^(s>>>15),1|s);t^=t+Math.imul(t^(t>>>7),61|t);return ((t^(t>>>14))>>>0)/4294967296;};}
+const modes=['competitive','solo','coop','auto','multiplayer'];
+function validateManifest(m){
+  if(!obj(m)||m.caseVersion!==VERSION||!/^[a-z0-9][a-z0-9-]{0,59}$/.test(m.id||'')||typeof m.nameKo!=='string'||!m.nameKo.trim()||typeof m.nameEn!=='string'||!m.nameEn.trim()||!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(m.version||'')||m.protocolVersion!==1||!int(m.uiRevision,1,1e9))fail('INVALID_MANIFEST');
+  const counts=m.supportedPlayers;
+  if(!Array.isArray(counts)||!counts.length||counts.some((x,i)=>!int(x,1,16)||(i&&x<=counts[i-1]))||m.players?.min!==counts[0]||m.players?.max!==counts.at(-1))fail('INVALID_PLAYER_COUNTS');
+  if(!Array.isArray(m.modes)||!m.modes.length||new Set(m.modes).size!==m.modes.length||m.modes.some(x=>!modes.includes(x))||!m.modes.some(x=>['competitive','solo','coop'].includes(x)))fail('INVALID_MODES');
+  if(m.modes.includes('solo')&&!counts.includes(1))fail('SOLO_COUNT');
+  if(m.modes.includes('competitive')&&!counts.some(x=>x>=2))fail('COMPETITIVE_COUNT');
+  const league=m.leaguePlayers;
+  if(!Array.isArray(league)||new Set(league).size!==league.length||league.some(x=>!counts.includes(x)||!int(x,2,10))||Boolean(league.length)!==m.modes.includes('auto')||(league.length&&!m.modes.includes('competitive')))fail('INVALID_LEAGUE');
+  if(typeof m.onlineBots!=='boolean'||(m.modes.includes('multiplayer')?(m.networkVersion!==1||!m.modes.includes('competitive')||!counts.some(n=>n>=2&&(n<=4||m.onlineBots))):m.onlineBots||m.networkVersion!=null))fail('INVALID_ONLINE');
+  if(m.modes.includes('multiplayer')&&counts.some(n=>n>=3)&&!m.onlineBots)fail('MIXED_ONLINE_REQUIRED');
+  return copy(m);
+}
+const validName=x=>Array.from(String(x??'').replace(/[<>&"'`\x00-\x1f\x7f]/g,'').trim()).slice(0,16).join('');
+const image=(v,max)=>typeof v==='string'&&v.length<=max&&/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:null;
+function roster(raw,online,auto){
+  if(!Array.isArray(raw))fail('INVALID_ROSTER');
+  const ids=new Set();
+  return raw.map((p,i)=>{
+    if(!obj(p)||p.seat!==i||!['human','ai'].includes(p.type))fail('INVALID_SEAT');
+    if(p.type==='human'){
+      if(p.character!==null&&p.character!==undefined)fail('HUMAN_CHARACTER');
+      return {seat:i,type:'human',character:null,profile:{name:validName(p.profile?.name)||('참가자 '+(i+1)),portrait:image(p.profile?.portrait,online?12000:180000)}};
+    }
+    const c=p.character;
+    if(!obj(c)||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(c.id||'')||ids.has(c.id)||!int(c.skill,1,10))fail('INVALID_AI');
+    ids.add(c.id);
+    const traits={};for(const k of ['aggression','risk','patience','bluff'])traits[k]=int(c.traits?.[k],0,10)?c.traits[k]:5;
+    const lines={};for(const [k,v] of Object.entries(c.lines||{}))if(/^[a-zA-Z0-9_-]{1,40}$/.test(k)&&Array.isArray(v))lines[k]=v.filter(x=>typeof x==='string').slice(0,100).map(x=>x.slice(0,1000));
+    const expressions={};if(!auto)for(const k of ['neutral','thinking','happy','surprised','defeated']){const v=image(c.expressions?.[k],24*1024*1024);if(v)expressions[k]=v;}
+    return {seat:i,type:'ai',character:{id:c.id,name:validName(c.name)||'AI',skill:c.skill,traits,lines,portrait:auto?null:image(c.portrait,24*1024*1024),expressions}};
+  });
+}
+function parseStart(meta,p,local=false){
+  if(!obj(p)||typeof p.matchId!=='string'||!p.matchId||p.matchId.length>200||p.gameId!==meta.id||p.gameVersion!==meta.version||!['play','auto','multiplayer'].includes(p.mode)||!int(p.seed,0,0xffffffff))fail('INVALID_START');
+  const mode=p.mode,online=mode==='multiplayer',auto=mode==='auto';
+  if(!local&&mode!=='play'&&!meta.modes.includes(mode))fail('UNSUPPORTED_MODE');
+  const players=roster(p.players,online,auto),n=players.length,humans=players.filter(x=>x.type==='human').map(x=>x.seat);
+  if(!meta.supportedPlayers.includes(n))fail('INVALID_PLAYER_COUNT');
+  const options=p.options==null?{}:json(p.options);
+  if(!obj(options)||bytes(options)>32768)fail('INVALID_OPTIONS');
+  const variant=online||auto?'competitive':options.variant??(meta.modes.includes('competitive')&&n>=2?'competitive':meta.modes.includes('solo')&&n===1?'solo':'coop');
+  if(!['competitive','solo','coop'].includes(variant)||!meta.modes.includes(variant)||(variant==='solo'&&n!==1)||(variant==='competitive'&&n<2))fail('INVALID_VARIANT');
+  let seat=humans[0]??0;
+  if(auto){if(humans.length||!meta.leaguePlayers.includes(n))fail('INVALID_AUTO_ROSTER');}
+  else if(online){
+    if(local||!meta.modes.includes('multiplayer')||p.network?.version!==1||p.network.hostSeat!==0||!humans.includes(p.network.seat)||humans.length<2||humans.length>4||humans.some((x,i)=>x!==i)||(humans.length!==n&&!meta.onlineBots))fail('INVALID_ONLINE_ROSTER');
+    seat=p.network.seat;if(seat!==0&&p.seed!==0)fail('GUEST_SEED_FORBIDDEN');
+  }else if(!humans.length||(!local&&humans.length!==1))fail('INVALID_HUMAN_ROSTER');
+  if(!online&&!auto&&!local&&p.network!=null)fail('UNEXPECTED_NETWORK');
+  return {matchId:p.matchId,mode,variant,seed:p.seed,players:copy(players),humans:copy(humans),seat,options:copy(options),rematchAllowed:!online&&!auto&&p.rematchAllowed===true,exitAllowed:!online&&!auto&&p.exitAllowed===true,local};
+}
+function resultBody(raw,n,competition){
+  if(!obj(raw))fail('INVALID_RESULT');
+  if(competition){
+    const a=raw.ranking;
+    if(!Array.isArray(a)||a.length!==n||new Set(a.map(x=>x?.seat)).size!==n||a.some(x=>!int(x?.seat,0,n-1)||!int(x?.rank,1,n)||(x.score!==null&&!Number.isFinite(x.score))))fail('INVALID_RANKING');
+    const sorted=a.map(x=>x.rank).sort((a,b)=>a-b);
+    if(sorted.some(x=>x!==sorted.indexOf(x)+1))fail('INVALID_TIE_RANK');
+    return {ranking:a.map(x=>({seat:x.seat,rank:x.rank,score:x.score})).sort((a,b)=>a.seat-b.seat)};
+  }
+  const r=raw.result;
+  if(!r||!['win','lose','draw','completed'].includes(r.outcome)||(r.score!==null&&!Number.isFinite(r.score)))fail('INVALID_COOP_RESULT');
+  return {result:{outcome:r.outcome,score:r.score}};
+}
+function publicPacket(v){
+  const q=json(v);if(bytes(q)>MAX_PACKET)fail('SNAPSHOT_TOO_LARGE');
+  // Defense in depth: the game's view() is still responsible for hidden information.
+  function inspect(x){if(typeof x==='string'&&/^data:(?:image|audio|video)\//i.test(x))fail('BINARY_IN_PACKET');if(x&&typeof x==='object')for(const [k,y] of Object.entries(x)){if(/^(?:seed|rng|rngSeed|rngState|privateState|fullState)$/i.test(k))fail('PRIVATE_KEY_IN_PACKET');inspect(y);}}
+  inspect(q);return q;
+}
+function createController({manifest,engine,ui={},emit=()=>{},clock=()=>Date.now(),schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id),limits={}}){
+  const meta=validateManifest(manifest);
+  for(const k of ['create','actors','view','validateAction','apply','chooseAction','result'])if(typeof engine?.[k]!=='function')fail('MISSING_ENGINE_'+k);
+  let ctx=null,state=null,revision=0,phase='idle',startedAt=0,packet=null,resultSent=false,acked=false,job=null,generation=0,remote=null,waiting=false,seq=0,error=null,steps=0,networkOnline=false,peerStatus=new Map(),lastIds=new Map(),visibleSeat=0;
+  const stepLimit=limits.maxSteps??MAX_STEPS,autoMs=limits.autoMs??AUTO_LIMIT,aiDelay=limits.aiDelay??800;
+  const output=(type,payload)=>{if(!ctx?.local)emit({type,protocolVersion:1,payload});};
+  const stop=()=>{if(job!==null){cancel(job);job=null;}generation++;};
+  const authority=()=>ctx?.mode!=='multiplayer'||ctx.seat===0;
+  const info=()=>ctx?Object.freeze({matchId:ctx.matchId,mode:ctx.mode,variant:ctx.variant,players:ctx.players,seat:visibleSeat,options:ctx.options,local:ctx.local,network:ctx.mode==='multiplayer'?Object.freeze({online:networkOnline}):null,rematchAllowed:ctx.rematchAllowed,exitAllowed:ctx.exitAllowed,phase,revision,acked,waiting,error:error?copy(error):null}):null;
+  function report(code,message){error={code,message:String(message).slice(0,150)};try{ui.onError?.(copy(error),info());}catch(e){console.error('BAS2 UI onError',e);}}
+  function fatal(code,e){stop();phase='error';const message=e?.message||String(e);report(code,message);if(ctx)output('ERROR',{matchId:ctx.matchId,...error});ui.onStatus?.(info());}
+  function later(fn,ms){if(job!==null)return;const token=generation;job=schedule(()=>{job=null;if(token!==generation)return;try{fn();}catch(e){fatal('ENGINE_ERROR',e);}},ms);}
+  function getActors(){if(phase==='completed')return [];const a=engine.actors(copy(state));if(!Array.isArray(a)||!a.length||new Set(a).size!==a.length||a.some(x=>!int(x,0,ctx.players.length-1)))fail('INVALID_ACTORS');return a;}
+  function viewFor(seat,a=getActors()){
+    const projection=json(engine.view(copy(state),seat));
+    if(!obj(projection))fail('INVALID_VIEW');
+    const legal=typeof engine.legalActions==='function'&&a.includes(seat)?json(engine.legalActions(copy(state),seat)):null;
+    if(legal!==null&&!Array.isArray(legal))fail('INVALID_LEGAL_ACTIONS');
+    return {revision,actors:[...a],view:projection,legalActions:legal,completion:packet};
+  }
+  function currentView(){if(!ctx||phase==='idle'||phase==='error')return null;if(!authority())return remote?copy(remote):null;return copy(viewFor(visibleSeat));}
+  function notifyUI(){if(ctx?.mode==='auto')return;ui.onStatus?.(info());const v=currentView();if(v)ui.render?.(v,info(),controls);}
+  function send(to,data){
+    if(ctx.mode!=='multiplayer'||!ctx.humans.includes(to)||to===ctx.seat)fail('INVALID_NET_TARGET');
+    const p={matchId:ctx.matchId,to,data:publicPacket(data)};
+    if(bytes(p)>MAX_PACKET)fail('NET_PACKET_TOO_LARGE');
+    output('NET_SEND',p);
+  }
+  function publish(to=null){
+    if(ctx.mode!=='multiplayer'||!authority()||!state)return;
+    const a=getActors();
+    for(const seat of ctx.humans)if(seat!==0&&(to===null||to===seat))send(seat,{kind:'snapshot',snapshot:viewFor(seat,a)});
+  }
+  function complete(){
+    const raw=engine.result(copy(state),copy({variant:ctx.variant,players:ctx.players.map(p=>({seat:p.seat,type:p.type}))}));
+    if(raw===null)return false;
+    const body=resultBody(raw,ctx.players.length,ctx.variant==='competitive');
+    packet=copy({matchId:ctx.matchId,gameId:meta.id,gameVersion:meta.version,status:'completed',durationMs:Math.max(0,Math.round(clock()-startedAt)),...body});
+    phase='completed';stop();return true;
+  }
+  function emitResult(){if(packet&&!resultSent){resultSent=true;output('RESULT',packet);}}
+  function accept(seat,action,rev){
+    if(!authority()||phase!=='running'||rev!==revision||!getActors().includes(seat))return false;
+    let a;try{a=json(action);if(bytes(a)>MAX_ACTION)return false;}catch{return false;}
+    try{if(engine.validateAction(copy(state),seat,copy(a))!==true)return false;}catch{return false;}
+    const next=json(engine.apply(copy(state),seat,copy(a)));
+    if(!obj(next))fail('INVALID_NEXT_STATE');if(steps>=stepLimit)fail('ACTION_LIMIT');
+    state=next;revision++;steps++;return true;
+  }
+  function afterChange(){
+    if(!complete())getActors();
+    publish();emitResult();notifyUI();if(phase==='running')pump();
+  }
+  function choose(seat,test=false){
+    const v=viewFor(seat);
+    const random=rng((ctx.seed^Math.imul(revision+1,0x9e3779b9)^Math.imul(seat+1,0x85ebca6b))>>>0);
+    const c=ctx.players[seat].character;
+    return engine.chooseAction(copy(v),Object.freeze({seat,character:c?copy({id:c.id,name:c.name,skill:c.skill,traits:c.traits}):null,skill:c?.skill??5,random,options:copy(ctx.options),test}));
+  }
+  function botSeat(){return getActors().find(s=>ctx.players[s].type==='ai');}
+  function pump(){
+    if(phase!=='running'||!authority())return;
+    if(ctx.mode==='auto'){
+      later(()=>{
+        for(let i=0;i<64&&phase==='running';i++){
+          if(clock()-startedAt>autoMs)fail('AUTO_TIMEOUT');
+          const seat=botSeat();if(seat===undefined)fail('AUTO_HUMAN_WAIT');
+          if(!accept(seat,choose(seat),revision))fail('AI_ILLEGAL_ACTION');
+          if(complete()){emitResult();return;}
+        }
+        if(phase==='running')pump();
+      },0);return;
+    }
+    if(botSeat()===undefined)return;
+    later(()=>{const seat=botSeat();if(seat===undefined)return;if(!accept(seat,choose(seat),revision))fail('AI_ILLEGAL_ACTION');afterChange();},aiDelay);
+  }
+  function start(p,local=false){
+    // Managed iframe is one match. Exact duplicate START = no-op, another match = reject.
+    if(ctx&&!ctx.local){if(p.matchId===ctx.matchId){return false;}report('ACTIVE_MATCH','새 경기는 아카이브에서 실행해야 합니다.');return false;}
+    let next;
+    try{next=parseStart(meta,p,local);}catch(e){const id=typeof p?.matchId==='string'?p.matchId:null;if(!local&&id)emit({type:'ERROR',protocolVersion:1,payload:{matchId:id,code:'INVALID_START',message:String(e.message).slice(0,150)}});report('INVALID_START',e.message);return false;}
+    stop();ctx=next;state=null;revision=0;packet=null;remote=null;steps=0;startedAt=clock();resultSent=false;acked=false;waiting=false;error=null;seq=0;lastIds.clear();peerStatus.clear();networkOnline=false;visibleSeat=ctx.seat;
+    phase=authority()?'running':'syncing';
+    try{
+      if(authority()){
+        // Only creation sees seed. The guest never constructs authoritative state.
+        const creation=copy({seed:ctx.seed,mode:ctx.mode,variant:ctx.variant,options:ctx.options,players:ctx.players.map(p=>({seat:p.seat,type:p.type,character:p.character?{id:p.character.id,skill:p.character.skill,traits:p.character.traits}:null}))});
+        state=json(engine.create(creation));if(!obj(state))fail('INVALID_STATE');
+        if(ctx.mode==='auto'){if(complete())emitResult();else pump();}
+        else afterChange();
+      }else{notifyUI();send(0,{kind:'sync'});}
+    }catch(e){fatal('ENGINE_ERROR',e);}
+    return true;
+  }
+  function submit({seat=visibleSeat,action,revision:rev}={}){
+    if(!ctx||phase!=='running'||waiting||!ctx.humans.includes(seat)||(!ctx.local&&seat!==ctx.seat)||rev!==revision)return false;
+    try{
+      if(!authority()){
+        if(!remote?.actors.includes(seat)||!networkOnline)return false;
+        const a=publicPacket(action);if(bytes(a)>MAX_ACTION)return false;
+        waiting=true;send(0,{kind:'action',id:rev+':'+(++seq),revision:rev,action:a});notifyUI();return true;
+      }
+      if(!accept(seat,action,rev))return false;
+      afterChange();return true;
+    }catch(e){fatal('ENGINE_ERROR',e);return false;}
+  }
+  function receiveNet(p){
+    if(ctx.mode!=='multiplayer'||!ctx.humans.includes(p.from)||p.from===ctx.seat||!obj(p.data))return;
+    try{
+      const d=publicPacket(p.data);
+      if(authority()){
+        if(d.kind==='sync'){publish(p.from);return;}
+        if(d.kind!=='action')return;
+        // Server-authenticated sender is the only seat authority. Never trust a seat field in data.
+        if(typeof d.id!=='string'||!/^\d{1,15}:\d{1,15}$/.test(d.id)||!d.id.startsWith(revision+':')||lastIds.get(p.from)===d.id||d.revision!==revision){publish(p.from);return;}
+        try{if(!accept(p.from,d.action,d.revision)){publish(p.from);return;}lastIds.set(p.from,d.id);afterChange();}catch(e){fatal('ENGINE_ERROR',e);}return;
+      }
+      if(p.from!==0||d.kind!=='snapshot')return;
+      const v=d.snapshot;
+      if(!obj(v)||!int(v.revision,0,Number.MAX_SAFE_INTEGER)||!Array.isArray(v.actors)||v.actors.some(s=>!int(s,0,ctx.players.length-1))||!obj(v.view)||(v.legalActions!==null&&!Array.isArray(v.legalActions))||v.revision<revision)return;
+      if(packet&&(!v.completion||JSON.stringify(packet)!==JSON.stringify(v.completion)))return;
+      if(v.completion){
+        const q=v.completion;
+        if(q.matchId!==ctx.matchId||q.gameId!==meta.id||q.gameVersion!==meta.version||q.status!=='completed'||!Number.isFinite(q.durationMs)||q.durationMs<0)return;
+        if(v.actors.length)return;
+        resultBody(q,ctx.players.length,true);
+        packet=copy(q);phase='completed';
+      }else {if(!v.actors.length)return;phase='running';}
+      remote=copy(v);revision=v.revision;waiting=false;emitResult();notifyUI();
+    }catch(e){report('NET_PACKET_REJECTED',e.message);}
+  }
+  function receiveStatus(p){
+    if(ctx.mode!=='multiplayer')return;
+    const before=networkOnline;if(typeof p.online==='boolean')networkOnline=p.online;
+    let changed=false;
+    for(const item of Array.isArray(p.seats)?p.seats:[]){
+      if(!ctx.humans.includes(item?.seat)||typeof item.online!=='boolean')continue;
+      const val=item.online&&item.compatible!==false;
+      if(peerStatus.get(item.seat)!==val){peerStatus.set(item.seat,val);if(val&&item.seat!==ctx.seat){changed=true;if(authority())publish(item.seat);}}
+    }
+    if(!authority()&&networkOnline&&(!before||changed)){waiting=false;send(0,{kind:'sync'});}
+    if(authority()&&networkOnline&&!before)publish();
+    if(!networkOnline)waiting=false;
+    notifyUI();
+  }
+  function receive(m){
+    if(!obj(m)||m.protocolVersion!==1||!obj(m.payload))return;
+    const p=m.payload;
+    if(m.type==='START'){start(p);return;}
+    if(!ctx||ctx.local||p.matchId!==ctx.matchId)return;
+    if(m.type==='ACK'&&packet&&resultSent){acked=true;notifyUI();}
+    else if(m.type==='NET_RECEIVE'&&['running','syncing','completed'].includes(phase))receiveNet(p);
+    else if(m.type==='NET_STATUS')try{receiveStatus(p);}catch(e){report('NETWORK_ERROR',e.message);}
+    else if(m.type==='NET_ERROR'){waiting=false;report('NETWORK_ERROR',p.message||p.code||'연결 오류');ui.onStatus?.(info());}
+  }
+  function localStart({seed,players,options={}}={}){
+    if(ctx&&!ctx.local)return false;
+    const s=seed===undefined?Math.floor(Math.random()*0x100000000):seed;
+    return start({matchId:'local-'+clock()+'-'+(++generation),gameId:meta.id,gameVersion:meta.version,mode:'play',seed:s,players,options},true);
+  }
+  function request(type){if(!ctx||ctx.local||!acked||phase!=='completed'||!(type==='REMATCH'?ctx.rematchAllowed:ctx.exitAllowed))return false;output(type,{matchId:ctx.matchId,gameId:meta.id});return true;}
+  const controls=Object.freeze({
+    submit,startLocal:localStart,rematch:()=>request('REMATCH'),exit:()=>request('EXIT'),
+    inspect:()=>({view:currentView(),context:info()}),
+    setLocalSeat(seat){if(!ctx?.local||!ctx.humans.includes(seat))return false;visibleSeat=seat;notifyUI();return true;},
+    retryResult(){if(!packet||acked||ctx.local)return false;output('RESULT',packet);return true;},
+    // Browser wrapper exposes this only in local archive-owned test harness.
+    _testStep(){if(!ctx||phase!=='running'||waiting)return false;const v=currentView();const seat=visibleSeat;if(!ctx.humans.includes(seat)||!v?.actors.includes(seat))return false;
+      const random=rng((Math.imul(revision+1,0x9e3779b9)^seat)>>>0);
+      const action=engine.chooseAction(v,Object.freeze({seat,character:null,skill:5,random,options:copy(ctx.options),test:true}));
+      return submit({seat,action,revision});}
+  });
+  return Object.freeze({receive,controls,ready:()=>emit({type:'READY',protocolVersion:1,payload:{gameId:meta.id,gameVersion:meta.version,...(meta.modes.includes('multiplayer')?{networkVersion:1}:{})}}),destroy:stop});
+}
+function attach({engine,ui,standalone}={}){
+  if(typeof window==='undefined'||typeof document==='undefined')fail('BROWSER_REQUIRED');
+  if(typeof ui?.render!=='function'||typeof standalone!=='function')fail('MISSING_UI_OR_STANDALONE');
+  const tag=document.getElementById('ba-case-manifest');if(!tag)fail('CASE_MANIFEST_MISSING');
+  const manifest=JSON.parse(tag.textContent);
+  let origin=null;
+  if(window.parent!==window){try{const p=window.parent.location.origin;if(p===PROD||(/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(p)&&p===location.origin))origin=p;}catch{try{if(new URL(document.referrer).origin===PROD)origin=PROD;}catch{/* other cross-origin previews are standalone */}}}
+  const w=window,managed=!!origin;
+  let controller;
+  const emit=m=>{if(managed)w.parent.postMessage(m,origin);};
+  // Engine/UI never get access to the transport. Remove the test helper from UI controls.
+  const publicUI={...ui,render:(v,c)=>ui?.render?.(v,c,publicControls)};
+  controller=createController({manifest,engine,ui:publicUI,emit});
+  const {_testStep,...clean}=controller.controls;
+  const publicControls=Object.freeze({...clean,startLocal:(p)=>managed?false:clean.startLocal(p)});
+  if(managed){
+    w.addEventListener('message',e=>{if(e.source===w.parent&&e.origin===origin)controller.receive(e.data);});
+    controller.ready();
+  }else standalone(publicControls);
+  if(/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(location.origin)&&new URL(location.href).searchParams.get('baCaseTest')==='1'){
+      Object.defineProperty(w,'__BAS2_CASE_TEST__',{value:Object.freeze({step:_testStep,inspect:clean.inspect,managed,startLocal:publicControls.startLocal}),configurable:false});
+  }
+  return publicControls;
+}
+return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
+});
+</script>
+<script type="application/json" id="ba-case-manifest">{"id":"quacks-of-quedlinburg","nameKo":"돌팔이 약장수들","nameEn":"The Quacks of Quedlinburg","version":"1.0.1","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"uiRevision":6,"cover":"assets/cover.png","spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
   <div class="bot-bubble" id="botBubble" aria-live="polite"><span class="bb-name" id="bbName"></span><span class="bb-text" id="bbText"></span></div>
@@ -4479,41 +4786,14 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
       const el = $('toast'); el.textContent = msg; el.classList.add('show');
       clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 1800);
     }
-    function postToHost(typeOrMsg, payload) {
-      if (!isEmbedded || !parentSource) return;
-      const env = (typeof typeOrMsg === 'string')
-        ? { type: typeOrMsg, protocolVersion: 1, payload: payload || {} }
-        : { type: typeOrMsg.type, protocolVersion: 1, payload: typeOrMsg.payload || typeOrMsg };
-      try { parentSource.postMessage(env, parentOrigin || '*'); } catch {}
-    }
-    function broadcastStateToHumans(targetSeat = null) {
-      if (!isMultiplayer || !isHost || !matchState) return;
-      const seats = Number.isInteger(targetSeat)
-        ? (humanSeats.includes(targetSeat) ? [targetSeat] : [])
-        : humanSeats;
-      for (const seat of seats) {
-        if (seat === mySeat) continue;
-        postToHost('NET_SEND', {
-          matchId: matchState.matchId,
-          to: seat,
-          data: { kind: 'STATE_SYNC', revision: matchState.revision, state: sanitizeStateForSeat(matchState, seat) }
-        });
-      }
-    }
+    function postToHost() {}
+    function broadcastStateToHumans() {}
     function requestAction(action) {
-      if (!matchState || matchState.phase === 'finished') return;
-      if (isMultiplayer && !isHost) {
-        if (!online) { toast('오프라인 상태입니다.'); return; }
-        postToHost('NET_SEND', {
-          matchId: matchState.matchId,
-          to: 0,
-          data: { kind: 'ACTION', seat: mySeat, actionId: `${mySeat}-${Date.now()}-${Math.floor(Math.random()*9999)}`, action }
-        });
-        return;
-      }
-      applyActionAsHost(mySeat, action);
+      if (!__caseControls || !__caseSnapshot || !matchState || matchState.phase === 'finished') return;
+      const ok = __caseControls.submit({ action, revision: __caseSnapshot.revision });
+      if (!ok) { toast('지금은 할 수 없는 행동입니다.'); triggerShake(); }
     }
-    
+
     // === Synthesized SFX + Live Particle/Shockwave Engine (paired with vendor/fx.js) ===
     let sfxCtx = null;
     function ensureSfx() {
@@ -4586,113 +4866,10 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
     function triggerShake() {
       const w = $('cauldronWrap'); w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake');
     }
-    function applyActionAsHost(seat, action) {
-      if (!matchState) return;
-      const prevPhase = matchState.phase;
-      const prevVp = matchState.players[seat]?.vp ?? 0;
-      const prevRubies = matchState.players[seat]?.rubies ?? 0;
-      let res = { ok: false };
-      if (action.type === 'draw') res = drawChip(matchState, seat, rng);
-      else if (action.type === 'stop') res = stopBrewing(matchState, seat, rng);
-      else if (action.type === 'second_chance') res = useSecondChance(matchState, seat, rng);
-      else if (action.type === 'pot_filling') res = tradeRatTailsForRubies(matchState, seat, action.count || 1);
-      else if (action.type === 'flask') res = useFlask(matchState, seat, rng);
-      else if (action.type === 'blue_pick') res = resolveBluePick(matchState, seat, action.pickIndex, rng);
-      else if (action.type === 'explode') res = chooseExplodeReward(matchState, seat, action.choice, rng);
-      else if (action.type === 'buy') res = buyChip(matchState, seat, action.color, action.value);
-      else if (action.type === 'finish_buy') res = finishBuy(matchState, seat, rng);
-      else if (action.type === 'ruby') res = spendRubies(matchState, seat, action.action, !!action.useTestTube);
+    function applyActionAsHost() {}
+    function triggerBotSyncRound() {}
+    function scheduleAiStep() {}
 
-      if (!res.ok) { if (seat === mySeat) { toast('지금은 할 수 없는 행동입니다.'); triggerShake(); } return; }
-      const p = matchState.players[seat];
-      if (seat === mySeat) {
-        if (action.type === 'draw' && p.exploded) {
-          triggerShake(); sfxExplode(); fxBurst('#ff5b5b', 22, true); fxFloat('가마솥 폭발!', '#ff8080');
-          try { playScene(fx, 'crit', {}, {}); } catch {}
-          toast('흰색 합계 초과! 가마솥 폭발!');
-        } else if (action.type === 'draw') {
-          sfxDraw(); fxBurst('#7de3a6', 8, false);
-          try { playScene(fx, 'turnStart', {}, {}); } catch {}
-        } else if (action.type === 'stop') {
-          sfxStop(); fxFloat('스톱', '#f3d999');
-        } else if (action.type === 'buy' || action.type === 'ruby') {
-          sfxBuy(); fxBurst('#f3d999', 14, true);
-          try { playScene(fx, 'gain', {}, {}); } catch {}
-        } else if (action.type === 'flask') {
-          sfxFlask(); fxBurst('#59d2ff', 16, true); fxFloat('플라스크 정화!', '#8ad8ff');
-          try { playScene(fx, 'powerUp', {}, {}); } catch {}
-        }
-        if (p.vp > prevVp) { fxFloat(`+${p.vp - prevVp} VP`, '#f3d999'); }
-        if (p.rubies > prevRubies) { fxFloat(`+${p.rubies - prevRubies} 루비`, '#ff8ea4'); }
-      }
-      if (prevPhase !== matchState.phase && matchState.phase === 'evaluation') { try { diceImpact?.roll?.(); } catch {} }
-      if (matchState.phase === 'finished') onMatchFinished();
-      broadcastStateToHumans(); render();
-      const meNow = matchState.players[mySeat];
-      if (matchState.phase === 'brewing' && meNow && !meNow.stopped && !meNow.exploded) {
-        triggerBotSyncRound();
-      } else {
-        scheduleAiStep();
-      }
-    }
-    function executeOneBotBrew(p) {
-      if (!p || p.type !== 'ai' || p.stopped || p.exploded) return false;
-      const act = aiChooseBrewAction(matchState, p.seat, rng);
-      const prevPos = p.pot.length;
-      if (act.type === 'blue_pick') { resolveBluePick(matchState, p.seat, act.pickIndex, rng); emitBotLine(p.seat, 'good'); }
-      else if (act.type === 'flask') { useFlask(matchState, p.seat, rng); emitBotLine(p.seat, 'assist'); }
-      else if (act.type === 'draw') {
-        drawChip(matchState, p.seat, rng);
-        if (p.exploded) emitBotLine(p.seat, 'bad');
-        else if (p.pot.length > prevPos && p.pot[p.pot.length - 1]?.chip?.value >= 2) emitBotLine(p.seat, 'good');
-      } else {
-        stopBrewing(matchState, p.seat, rng);
-        if (!p.exploded && p.pot.length >= 6) emitBotLine(p.seat, 'good');
-      }
-      return true;
-    }
-    function triggerBotSyncRound() {
-      if (!matchState || !isHost || matchState.phase !== 'brewing' || isAutoMode) return;
-      clearTimeout(aiTimer);
-      const activeBots = matchState.players.filter(p => p.type === 'ai' && !p.stopped && !p.exploded);
-      activeBots.forEach((bot, i) => {
-        setTimeout(() => {
-          if (!matchState || matchState.phase !== 'brewing') return;
-          if (executeOneBotBrew(bot)) {
-            if (matchState.phase === 'finished') onMatchFinished();
-            broadcastStateToHumans(); render();
-          }
-        }, 140 * (i + 1));
-      });
-    }
-    function scheduleAiStep() {
-      if (!matchState || !isHost || matchState.phase === 'finished' || isAutoMode) return;
-      clearTimeout(aiTimer);
-      const meNow = matchState.players[mySeat];
-      if (matchState.phase === 'brewing' && meNow && !meNow.stopped && !meNow.exploded) return;
-      aiTimer = setTimeout(() => {
-        if (!matchState || matchState.phase === 'finished') return;
-        let stepped = false;
-        if (matchState.phase === 'brewing') {
-          for (const p of matchState.players) {
-            if (executeOneBotBrew(p)) { stepped = true; break; }
-          }
-        } else if (matchState.phase === 'evaluation') {
-          for (const p of matchState.players) {
-            if (p.type === 'ai' && !p.doneEval) {
-              if (p.evalStep === 'explode_choice') chooseExplodeReward(matchState, p.seat, aiChooseExplode(matchState, p.seat), rng);
-              else if (p.evalStep === 'buy') {
-                const picks = aiChoosePurchases(matchState, p.seat, rng);
-                for (const pk of picks) buyChip(matchState, p.seat, pk.color, pk.value);
-                aiDoRubies(matchState, p.seat); finishBuy(matchState, p.seat, rng);
-              } else if (p.evalStep === 'ruby') { aiDoRubies(matchState, p.seat); finishBuy(matchState, p.seat, rng); }
-              stepped = true; break;
-            }
-          }
-        }
-        if (stepped) { if (matchState.phase === 'finished') onMatchFinished(); broadcastStateToHumans(); render(); scheduleAiStep(); }
-      }, 340);
-    }
     function onMatchFinished() {
       bgm.pause(); sfxWin(); fxBurst('#f3d999', 26, true); try { playScene(fx, 'roundEnd', {}, {}); } catch {}
       const topRank = (matchState.ranking || []).find(r => r.rank === 1&&matchState.players[r.seat]?.type==='ai') || (matchState.ranking || []).find(r=>matchState.players[r.seat]?.type==='ai');
@@ -4700,19 +4877,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         const tied = (matchState.ranking || []).filter(r => r.rank === 1).length > 1;
         emitBotLine(topRank.seat, topRank.rank===1?(tied?'draw':'win'):'lose');
       }
-      if (!resultPosted) {
-        resultPosted = true;
-        postToHost('RESULT', {
-          matchId: matchState.matchId,
-          gameId: GAME_ID,
-          gameVersion: GAME_VERSION,
-          uiRevision: UI_REVISION,
-          status: 'completed',
-          ranking: matchState.ranking,
-          rounds: matchState.round,
-          durationMs: Math.max(1, Math.round(performance.now() - matchStartMs))
-        });
-      }
+
       const btnReplay = $('btnReplay'), btnExit = $('btnExitResult');
       if (isEmbedded && hostStarted) {
         btnReplay.style.display = rematchAllowed ? '' : 'none';
@@ -4817,7 +4982,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         b.dataset.expression = exprKey;
         const imgUrl = resolvePortraitUrl(p, exprKey);
         const avaHtml = imgUrl
-          ? `<img class="opp-ava" src="${imgUrl}" alt="${p.name}" />`
+          ? `<img class="opp-ava" src=${JSON.stringify(imgUrl)} alt="${p.name}" />`
           : `<span class="opp-ava-fallback">${(p.name||'?').slice(0,1)}</span>`;
         b.innerHTML = `${avaHtml}<span class="nm" style="color:${SEAT_COLORS[p.seat % SEAT_COLORS.length]}">${p.name}</span><span class="sc">${p.vp}V</span>`;
         oa.appendChild(b);
@@ -4909,7 +5074,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         const el = document.createElement('div');
         el.className = `pot-chip ${c.color}` + (isNew ? ' pop' : '');
         el.style.left = pt.x + '%'; el.style.top = pt.y + '%';
-        el.innerHTML = `<img src="${__CHIPS[c.color]}" alt="${c.color}" /><img class="chip-val" src="${__BADGES[c.value]}" alt="${c.value}" />`;
+        el.innerHTML = `<img src=${JSON.stringify(__CHIPS[c.color])} alt="${c.color}" /><img class="chip-val" src=${JSON.stringify(__BADGES[c.value])} alt="${c.value}" />`;
         ov.appendChild(el);
       });
       renderedPotKeys = nextKeys;
@@ -4953,7 +5118,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         me.pendingBluePick.forEach((c, i) => {
           const bust = c.color === 'white' && (wSum + c.value > th);
           const card = document.createElement('div'); card.className = 'pick-card' + (bust ? ' bust' : '');
-          card.innerHTML = `<img src="${__CHIPS[c.color]}" /><strong>${COLOR_META[c.color]?.name||c.color} ${c.value}</strong><span style="font-size:10px;color:${bust?'var(--danger)':'var(--muted)'}">${bust?'폭발 주의':'안전'}</span>`;
+          card.innerHTML = `<img src=${JSON.stringify(__CHIPS[c.color])} /><strong>${COLOR_META[c.color]?.name||c.color} ${c.value}</strong><span style="font-size:10px;color:${bust?'var(--danger)':'var(--muted)'}">${bust?'폭발 주의':'안전'}</span>`;
           card.onclick = () => requestAction({ type: 'blue_pick', pickIndex: i }); g.appendChild(card);
         });
         $('modalBluePick').classList.add('open');
@@ -4976,7 +5141,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
           const card = document.createElement('div'); card.className = 'shop-card';
           const already = me.boughtColors.includes(color);
           if (already) card.style.opacity = '0.52';
-          card.innerHTML = `<div class="shop-head"><img src="${__CHIPS[color]}" /><span>${COLOR_META[color]?.name||color}${already ? ' · 구매됨' : ''}</span></div><div class="shop-desc">${BOOK_DESC[matchState.options.bookSet]?.[color]||''}</div><div class="shop-buy-row"></div>`;
+          card.innerHTML = `<div class="shop-head"><img src=${JSON.stringify(__CHIPS[color])} /><span>${COLOR_META[color]?.name||color}${already ? ' · 구매됨' : ''}</span></div><div class="shop-desc">${BOOK_DESC[matchState.options.bookSet]?.[color]||''}</div><div class="shop-buy-row"></div>`;
           const row = card.querySelector('.shop-buy-row');
           for (const [vStr, price] of Object.entries(prices[color] || {})) {
             const v = Number(vStr); const stock = matchState.supply[color]?.[v] || 0;
@@ -5004,7 +5169,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
       for (const color of Object.keys(prices)) {
         const card = document.createElement('div'); card.className = 'shop-card';
         const priceTxt = Object.entries(prices[color]).map(([v, pr]) => `${v}칩=${pr}`).join(' · ');
-        card.innerHTML = `<div class="shop-head"><img src="${__CHIPS[color]}" /><span>${COLOR_META[color]?.name||color}</span></div><div class="shop-desc">${BOOK_DESC[set]?.[color]||''}</div><div style="font-size:10px;color:var(--gold-bright);font-weight:700;">${priceTxt}</div>`;
+        card.innerHTML = `<div class="shop-head"><img src=${JSON.stringify(__CHIPS[color])} /><span>${COLOR_META[color]?.name||color}</span></div><div class="shop-desc">${BOOK_DESC[set]?.[color]||''}</div><div style="font-size:10px;color:var(--gold-bright);font-weight:700;">${priceTxt}</div>`;
         g.appendChild(card);
       }
     }
@@ -5042,152 +5207,301 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
     $('bgmVol').oninput = (e) => { bgm.volume = Number(e.target.value); };
     document.querySelectorAll('[data-close]').forEach(btn => { btn.onclick = () => $(btn.dataset.close).classList.remove('open'); });
 
-    function startPreviewMatch() {
-      const bookSet = Number($('optBookSet').value) || 1;
-      const testTubes = !!$('optTestTubes').checked;
-      isMultiplayer = false; isHost = true; mySeat = 0; humanSeats = [0]; resultPosted = false;
-      matchStartMs = performance.now(); matchSaved = false;
-      const seed = (Date.now() & 0xFFFFFF) >>> 0;
-      rng = createRng((seed ^ 0x5A5A5A5A) >>> 0);
-      matchState = createMatchState({
-        matchId: `preview-${seed}`, seed, options: { bookSet, testTubes },
-        players: [
-          { seat: 0, type: 'human', name: '나' },
-          { seat: 1, type: 'ai', name: '아냐', character: { id: 'anya', skill: 3, traits: { risk: 5 }, portrait: PREVIEW_PORTRAITS.anya, expressions: {}, lines: {} } },
-          { seat: 2, type: 'ai', name: '아스카', character: { id: 'asuka', skill: 7, traits: { risk: 6 }, portrait: PREVIEW_PORTRAITS.asuka } },
-          { seat: 3, type: 'ai', name: '아케치', character: { id: 'akechi', skill: 9, traits: { risk: 5 }, portrait: PREVIEW_PORTRAITS.akechi } }
-        ]
-      });
-      $('modalOptions').classList.remove('open'); $('modalResult').classList.remove('open');
-      render();const firstBot=matchState.players.find(p=>p.type==='ai');if(firstBot)emitBotLine(firstBot.seat,'start'); scheduleAiStep();
-    }
-    $('btnNewMatch').onclick = startPreviewMatch;
-    $('btnReplay').onclick = () => {
-      if (isEmbedded && hostStarted) {
-        if (rematchAllowed && matchSaved) postToHost('REMATCH', { matchId: currentMatchId, gameId: GAME_ID });
-        return;
-      }
-      $('modalResult').classList.remove('open'); startPreviewMatch();
-    };
-    $('btnExitResult').onclick = () => {
-      if (isEmbedded && hostStarted && exitAllowed && matchSaved) {
-        postToHost('EXIT', { matchId: currentMatchId, gameId: GAME_ID });
-      }
-    };
+    // === BAS2 CASE 0.1.1 ENGINE & UI ===
+    let __caseControls = null, __caseSnapshot = null, __caseContext = null;
+    let __caseLastMatch = null, __caseLastRev = -1, __caseEndShown = false;
+    function baManaged() { return !!(__caseContext && __caseContext.mode !== 'standalone'); }
 
-    window.addEventListener('message', (event) => {
-      if (!event.data || typeof event.data !== 'object') return;
-      if (isEmbedded && parentSource && event.source !== parentSource) return;
-      if (!parentSource && event.source === window.parent) { parentSource = event.source; parentOrigin = event.origin || '*'; }
-      const msg = event.data;
-      const p = (msg.payload && typeof msg.payload === 'object') ? msg.payload : msg;
-      if (msg.type === 'START') {
-        hostStarted = true;
-        if (p.matchId && p.matchId === currentMatchId) return;
-        currentMatchId = p.matchId || `m-${Date.now()}`;
-        isAutoMode = p.mode === 'auto'; document.body.classList.toggle('auto-mode', isAutoMode);
-        if (isAutoMode) bgm.pause();
-        const players = (p.players || []).map((pl, idx) => ({ ...pl, seat: pl.seat ?? idx }));
-        const options = p.options || {};
-        if (isAutoMode) {
-          const autoRes = runAutoMatch({ seed: p.seed || 12345, players, options });
-          postToHost('RESULT', { matchId: currentMatchId, gameId: GAME_ID, gameVersion: GAME_VERSION, uiRevision: UI_REVISION, status: 'completed', ranking: autoRes.ranking, rounds: autoRes.rounds, durationMs: autoRes.durationMs });
-          return;
+    function expandBagFromCounts(counts) {
+      const out = [];
+      if (!counts || typeof counts !== 'object') return out;
+      for (const [k, n] of Object.entries(counts)) {
+        const [color, vStr] = k.split('_');
+        const value = Number(vStr) || 1;
+        for (let i = 0; i < (Number(n) || 0); i++) out.push({ id: `${k}_${i}`, color, value });
+      }
+      return out;
+    }
+
+    function quacksApplyOne(st, seat, action, rngFn) {
+      if (!action || typeof action !== 'object') return { ok: false };
+      if (action.type === 'draw') return drawChip(st, seat, rngFn);
+      if (action.type === 'stop') return stopBrewing(st, seat, rngFn);
+      if (action.type === 'second_chance') return useSecondChance(st, seat, rngFn);
+      if (action.type === 'pot_filling') return tradeRatTailsForRubies(st, seat, action.count || 1);
+      if (action.type === 'flask') return useFlask(st, seat, rngFn);
+      if (action.type === 'blue_pick') return resolveBluePick(st, seat, action.pickIndex, rngFn);
+      if (action.type === 'explode') return chooseExplodeReward(st, seat, action.choice, rngFn);
+      if (action.type === 'buy') return buyChip(st, seat, action.color, action.value);
+      if (action.type === 'finish_buy') return finishBuy(st, seat, rngFn);
+      if (action.type === 'ruby') return spendRubies(st, seat, action.action, !!action.useTestTube);
+      return { ok: false };
+    }
+
+    const caseEngine = {
+      create({ seed, players, options }) {
+        const s0 = (Number(seed) >>> 0) || 1;
+        const list = (Array.isArray(players) && players.length >= 2 ? players : [
+          { seat: 0, type: 'human' }, { seat: 1, type: 'ai' }
+        ]).map((pl, idx) => ({ seat: pl.seat ?? idx, type: pl.type, name: `P${(pl.seat ?? idx) + 1}` }));
+        const st = createMatchState({ matchId: 'case', seed: s0, players: list, options: options || {} });
+        st.rngSeed = ((s0 ^ 0x9E3779B9) >>> 0) || 1;
+        return st;
+      },
+      actors(st) {
+        if (!st || st.phase === 'finished') return [];
+        if (st.phase === 'brewing') {
+          return st.players.filter(p => !p.stopped && !p.exploded).map(p => p.seat);
         }
-        isMultiplayer = p.mode === 'multiplayer' || !!p.network;
-        mySeat = (p.network && typeof p.network.seat === 'number') ? p.network.seat : (p.mySeat ?? 0);
-        isHost = mySeat === (p.network?.hostSeat ?? 0);
-        humanSeats = players.filter(pl => pl.type !== 'ai').map(pl => pl.seat);
-        online = true; lastStatusSig = ''; lastRevision = -1; seenActionIds.clear(); resultPosted = false;
-        matchStartMs = performance.now(); matchSaved = false;
-        rematchAllowed = Boolean(p.rematchAllowed); exitAllowed = Boolean(p.exitAllowed);
-        $('previewBadge').style.display = 'none';
-        if (!isMultiplayer || isHost) {
-          const seed = p.seed || (Date.now() & 0xFFFFFF);
-          rng = createRng((seed ^ 0x9E3779B9) >>> 0);
-          matchState = createMatchState({ matchId: currentMatchId, seed, players, options });
-          broadcastStateToHumans(); render();const firstBot=matchState.players.find(p=>p.type==='ai');if(firstBot)emitBotLine(firstBot.seat,'start'); scheduleAiStep();
-        } else {
-          postToHost('NET_SEND', { matchId: currentMatchId, to: 0, data: { kind: 'SYNC_REQUEST' } });
+        if (st.phase === 'evaluation') {
+          return st.players.filter(p => !p.doneEval).map(p => p.seat);
         }
-      } else if (msg.type === 'ACK') {
-        // Host confirmed RESULT saved in IndexedDB
-        if (p.matchId === currentMatchId) {
-          resultPosted = true; matchSaved = true;
-          $('btnReplay').disabled = false;
-          $('btnExitResult').disabled = false;
+        return [];
+      },
+      view(st, seat) {
+        const v = sanitizeStateForSeat(st, seat);
+        delete v.rngSeed;
+        return v;
+      },
+      legalActions(st, seat) {
+        if (!st || st.phase === 'finished') return [];
+        const p = st.players[seat];
+        if (!p) return [];
+        if (st.phase === 'brewing') {
+          if (p.stopped || p.exploded) return [];
+          if (Array.isArray(p.pendingBluePick) && p.pendingBluePick.length > 0) {
+            return p.pendingBluePick.map((_, pickIndex) => ({ type: 'blue_pick', pickIndex }));
+          }
+          const acts = [{ type: 'stop' }];
+          if (p.bag.length > 0) acts.push({ type: 'draw' });
+          if (p.flaskFull && p.pot.length > 0 && p.pot[p.pot.length - 1]?.chip?.color === 'white') {
+            acts.push({ type: 'flask' });
+          }
+          return acts;
         }
-      } else if (msg.type === 'NET_STATUS') {
-        const nextOnline = Boolean(p.online);
-        const seatsSig = Array.isArray(p.seats) ? p.seats.map(s => [s.seat, Boolean(s.online), s.compatible, s.connection]) : null;
-        const statusSig = JSON.stringify({ online: nextOnline, seats: seatsSig });
-        online = nextOnline;
-        if (!online) toast('네트워크 연결이 끊어졌습니다.');
-        if (isMultiplayer && statusSig !== lastStatusSig) {
-          lastStatusSig = statusSig;
-          if (online && !isHost) {
-            postToHost('NET_SEND', { matchId: currentMatchId, to: 0, data: { kind: 'SYNC_REQUEST' } });
-          } else if (online && isHost && matchState) {
-            broadcastStateToHumans();
+        if (st.phase === 'evaluation') {
+          if (p.doneEval) return [];
+          if (p.evalStep === 'explode_choice') {
+            return [{ type: 'explode', choice: 'vp' }, { type: 'explode', choice: 'buy' }];
+          }
+          if (p.evalStep === 'buy') {
+            const acts = [{ type: 'finish_buy' }];
+            for (const c of (st.unlockedColors || [])) {
+              if ((p.boughtColors || []).includes(c)) continue;
+              const costs = BOOK_PRICES[st.options?.bookSet || 1]?.[c] || {};
+              for (const [vStr, cost] of Object.entries(costs)) {
+                const val = Number(vStr);
+                if (cost <= p.coinsLeft && (st.supply?.[`${c}_${val}`] || 0) > 0) {
+                  acts.push({ type: 'buy', color: c, value: val });
+                }
+              }
+            }
+            return acts;
+          }
+          if (p.evalStep === 'ruby') {
+            const acts = [{ type: 'finish_buy' }];
+            if (p.rubies >= 2) {
+              acts.push({ type: 'ruby', action: 'droplet', useTestTube: !!st.options?.testTubes });
+              if (!p.flaskFull) acts.push({ type: 'ruby', action: 'flask' });
+            }
+            return acts;
           }
         }
-      } else if (msg.type === 'NET_ERROR') {
-        toast(`네트워크 오류: ${p.message || '연결 실패'}`);
-      } else if ((msg.type === 'NET_RECEIVE' || msg.type === 'NET_RECV') && (p.data || p)) {
-        const d = p.data || p;
-        const fromSeat = (typeof p.from === 'number') ? p.from : d.seat;
-        if (d.kind === 'STATE_SYNC' && !isHost) {
-          if (typeof d.revision === 'number' && d.revision <= lastRevision) return;
-          lastRevision = d.revision ?? lastRevision; matchState = d.state;
-          if (matchState?.phase === 'finished') onMatchFinished(); render();
-        } else if (d.kind === 'SYNC_REQUEST' && isHost) {
-          if (!humanSeats.includes(fromSeat)) return; // ignore forged AI-seat packets
-          broadcastStateToHumans(fromSeat);
-        } else if (d.kind === 'ACTION' && isHost) {
-          if (!humanSeats.includes(fromSeat)) return; // ignore forged AI-seat packets
-          if (!d.actionId || seenActionIds.has(d.actionId)) return;
-          seenActionIds.add(d.actionId); applyActionAsHost(fromSeat, d.action);
+        return [];
+      },
+      validateAction(st, seat, action) {
+        if (!st || st.phase === 'finished' || !action || typeof action !== 'object') return false;
+        const clone = JSON.parse(JSON.stringify(st));
+        const r = createRng((((clone.rngSeed >>> 0) + 0x9E3779B9) >>> 0) || 1);
+        const res = quacksApplyOne(clone, seat, action, r);
+        return !!(res && res.ok);
+      },
+      apply(st, seat, action) {
+        const clone = JSON.parse(JSON.stringify(st));
+        clone.rngSeed = (((clone.rngSeed >>> 0) + 0x9E3779B9) >>> 0) || 1;
+        const r = createRng(clone.rngSeed);
+        quacksApplyOne(clone, seat, action, r);
+        return clone;
+      },
+      chooseAction(snapshot, { seat, character, skill, random }) {
+        const v = snapshot && snapshot.view;
+        if (!v || v.phase === 'finished') return null;
+        const rnd = random || Math.random;
+        const sim = JSON.parse(JSON.stringify(v));
+        const p = sim.players[seat];
+        if (!p) return null;
+        p.bag = expandBagFromCounts(p.bagCounts);
+        p.character = { skill: skill ?? character?.skill ?? 5, traits: character?.traits || { risk: 5 } };
+        const leg = Array.isArray(snapshot.legalActions) ? snapshot.legalActions : [];
+        const pickLegal = cand => {
+          if (!cand) return leg[0] || null;
+          const hit = leg.find(x => JSON.stringify(x) === JSON.stringify(cand));
+          if (hit) return hit;
+          const byType = leg.find(x => x.type === cand.type && (cand.color == null || x.color === cand.color) && (cand.value == null || x.value === cand.value) && (cand.choice == null || x.choice === cand.choice) && (cand.action == null || x.action === cand.action) && (cand.pickIndex == null || x.pickIndex === cand.pickIndex));
+          return byType || leg[0] || null;
+        };
+        if (sim.phase === 'brewing') {
+          if (p.stopped || p.exploded) return null;
+          let act = null;
+          try { act = aiChooseBrewAction(sim, seat, rnd); } catch (_) {}
+          return pickLegal(act || (p.bag.length > 0 ? { type: 'draw' } : { type: 'stop' }));
         }
+        if (sim.phase === 'evaluation') {
+          if (p.doneEval) return null;
+          if (p.evalStep === 'explode_choice') {
+            return pickLegal({ type: 'explode', choice: aiChooseExplode(sim, seat) });
+          }
+          if (p.evalStep === 'buy') {
+            let picks = [];
+            try { picks = aiChoosePurchases(sim, seat, rnd) || []; } catch (_) {}
+            for (const pk of picks) {
+              const hit = leg.find(x => x.type === 'buy' && x.color === pk.color && x.value === pk.value);
+              if (hit) return hit;
+            }
+            return pickLegal({ type: 'finish_buy' });
+          }
+          if (p.evalStep === 'ruby') {
+            if (p.rubies >= 2 && !p.flaskFull && sim.round < sim.maxRounds) return pickLegal({ type: 'ruby', action: 'flask' });
+            if (p.rubies >= 2 && sim.round < sim.maxRounds) return pickLegal({ type: 'ruby', action: 'droplet', useTestTube: !!sim.options?.testTubes });
+            return pickLegal({ type: 'finish_buy' });
+          }
+        }
+        return null;
+      },
+      result(st) {
+        if (!st || st.phase !== 'finished') return null;
+        return { ranking: (st.ranking || []).map(r => ({ seat: r.seat, rank: r.rank, score: Number.isFinite(r.score) ? r.score : null })) };
       }
-    });
+    };
+
+    function startPreviewMatch() {
+      if (!__caseControls || baManaged()) return;
+      const bookSet = Number($('optBookSet')?.value) || 1;
+      const testTubes = !!$('optTestTubes')?.checked;
+      $('modalOptions')?.classList.remove('open');
+      $('modalResult')?.classList.remove('open');
+      __caseControls.startLocal({
+        seed: (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0,
+        options: { bookSet, testTubes },
+        players: [
+          { seat: 0, type: 'human', name: '나' },
+          { seat: 1, type: 'ai', character: { id: 'anya', name: '아냐', skill: 3, traits: { risk: 5 } } },
+          { seat: 2, type: 'ai', character: { id: 'asuka', name: '아스카', skill: 7, traits: { risk: 6 } } },
+          { seat: 3, type: 'ai', character: { id: 'akechi', name: '아케치', skill: 9, traits: { risk: 5 } } }
+        ]
+      });
+    }
+
+    $('btnNewMatch').onclick = startPreviewMatch;
+    $('btnReplay').onclick = () => {
+      if (baManaged()) {
+        if (__caseContext.rematchAllowed && __caseContext.acked) __caseControls.rematch();
+        return;
+      }
+      $('modalResult').classList.remove('open');
+      startPreviewMatch();
+    };
+    $('btnExitResult').onclick = () => {
+      if (baManaged() && __caseContext.exitAllowed && __caseContext.acked) {
+        __caseControls.exit();
+      }
+    };
+
+    function enrichQuacksPlayers(v, ctxPlayers) {
+      const copy = JSON.parse(JSON.stringify(v));
+      copy.players = copy.players.map((pl, idx) => {
+        const meta = (ctxPlayers || [])[pl.seat ?? idx] || {};
+        const isAi = meta.type === 'ai';
+        const ch = isAi ? (meta.character || {}) : null;
+        const prof = !isAi ? (meta.profile || {}) : null;
+        const prevPortrait = isAi ? (PREVIEW_PORTRAITS[ch?.id] || null) : null;
+        return {
+          ...pl,
+          type: isAi ? 'ai' : 'human',
+          name: isAi ? (ch.name || meta.name || pl.name) : (prof.name || meta.name || pl.name),
+          character: isAi ? { ...ch, portrait: ch.portrait || prevPortrait } : null,
+          profile: !isAi ? prof : null
+        };
+      });
+      return copy;
+    }
+
+    const caseUi = {
+      render(snapshot, context, controls) {
+        __caseControls = controls;
+        __caseSnapshot = snapshot;
+        __caseContext = context;
+        isAutoMode = context.mode === 'auto';
+        document.body.classList.toggle('auto-mode', isAutoMode);
+        if (isAutoMode) bgm.pause();
+        isMultiplayer = context.mode === 'multiplayer';
+        mySeat = context.seat ?? 0;
+        isHost = false;
+        hostStarted = baManaged();
+        currentMatchId = context.matchId || null;
+        rematchAllowed = !!context.rematchAllowed;
+        exitAllowed = !!context.exitAllowed;
+        matchSaved = !!context.acked;
+        $('previewBadge').style.display = baManaged() ? 'none' : 'inline-block';
+
+        if (context.matchId !== __caseLastMatch) {
+          __caseLastMatch = context.matchId;
+          __caseLastRev = -1;
+          __caseEndShown = false;
+          $('modalResult')?.classList.remove('open');
+        }
+        if (!snapshot || !snapshot.view) {
+          if (context.phase === 'syncing') toast('방장 상태 동기화 중...');
+          return;
+        }
+        const prev = matchState;
+        const v = enrichQuacksPlayers(snapshot.view, context.players);
+        const changed = snapshot.revision !== __caseLastRev;
+        __caseLastRev = snapshot.revision;
+        matchState = v;
+        if (changed && prev && prev.phase !== v.phase && v.phase === 'evaluation') {
+          try { diceImpact?.roll?.(); } catch {}
+        }
+        render();
+        if (v.phase === 'finished') {
+          if (!__caseEndShown) {
+            __caseEndShown = true;
+            onMatchFinished();
+          } else {
+            const btnReplay = $('btnReplay'), btnExit = $('btnExitResult');
+            if (baManaged()) {
+              btnReplay.style.display = rematchAllowed ? '' : 'none';
+              btnExit.style.display = exitAllowed ? '' : 'none';
+              btnReplay.disabled = rematchAllowed && !matchSaved;
+              btnExit.disabled = exitAllowed && !matchSaved;
+            }
+          }
+        }
+      },
+      onStatus(context) {
+        __caseContext = context;
+        matchSaved = !!context.acked;
+        rematchAllowed = !!context.rematchAllowed;
+        exitAllowed = !!context.exitAllowed;
+        if (matchState?.phase === 'finished' && baManaged()) {
+          $('btnReplay').disabled = rematchAllowed && !matchSaved;
+          $('btnExitResult').disabled = exitAllowed && !matchSaved;
+        }
+      },
+      onError(err) {
+        toast(err?.message || '오류가 발생했습니다.');
+      }
+    };
 
     try { boardDrag = new BoardDrag({ container: $('cauldronWrap') }); } catch {}
+    window.addEventListener('resize', () => render());
 
-    let hostStarted = false;
-    if (isEmbedded) {
-      parentSource = window.parent; parentOrigin = '*';
-      window.parent.postMessage({ type: 'READY', protocolVersion: 1, payload: { gameId: GAME_ID, gameVersion: GAME_VERSION, uiRevision: UI_REVISION, networkVersion: NETWORK_VERSION } }, '*');
-      setTimeout(() => {
-        if (!hostStarted && !matchState) {
-          $('previewBadge').style.display = 'inline-block';
-          document.querySelector('.topbar')?.classList.add('canvas-pad');
-          startPreviewMatch();
-        }
-      }, 300);
-    } else {
-      $('previewBadge').style.display = 'inline-block';
+    function caseStandalone(controls) {
+      __caseControls = controls;
       startPreviewMatch();
     }
-    window.addEventListener('resize', () => render());
-  
 
-  </script>
-</body>
-</html>
-    window.parent.postMessage({ type: 'READY', protocolVersion: 1, payload: { gameId: GAME_ID, gameVersion: GAME_VERSION, uiRevision: UI_REVISION, networkVersion: NETWORK_VERSION } }, '*');
-      setTimeout(() => {
-        if (!hostStarted && !matchState) {
-          $('previewBadge').style.display = 'inline-block';
-          document.querySelector('.topbar')?.classList.add('canvas-pad');
-          startPreviewMatch();
-        }
-      }, 300);
-    } else {
-      $('previewBadge').style.display = 'inline-block';
-      startPreviewMatch();
-    }
-    window.addEventListener('resize', () => render());
-  
+    BAS2Case.attach({ engine: caseEngine, ui: caseUi, standalone: caseStandalone });
 
   </script>
 </body>
