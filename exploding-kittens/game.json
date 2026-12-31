@@ -2,7 +2,7 @@
   "id": "exploding-kittens",
   "nameKo": "폭발 고양이",
   "nameEn": "Exploding Kittens",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "players": {
     "min": 2,
     "max": 4
@@ -19,7 +19,15 @@
   "cover": "assets/cover.png",
   "protocolVersion": 1,
   "networkVersion": 1,
-  "uiRevision": 6,
+  "uiRevision": 7,
   "onlineBots": true,
-  "spine": "assets/spine.png"
+  "spine": "assets/spine.png",
+  "caseVersion": "0.1.1",
+  "entry": "index.html",
+  "supportedPlayers": [
+    2,
+    3,
+    4
+  ],
+  "bgm": "assets/bgm.mp3"
 }
