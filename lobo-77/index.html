@@ -3865,7 +3865,17 @@ const caseUi = {
     }
     const v = snapshot.view;
     const changed = snapshot.revision !== __caseLastRev;
-    const hadPrev = __caseLastRev >= 0;
+    const hadPrev = __caseLastRev >= 0 && snapshot.revision === __caseLastRev + 1;
+    if (hadPrev && v.last?.type === "play" && !__loboAutoMode) {
+      try {
+        const actor = v.last.seat;
+        const source = actor === matchMeta.mySeat
+          ? document.querySelector(`#hand-zone [data-card-id="${v.last.id}"]`) || document.getElementById("hand-zone")
+          : document.querySelector(`.opp-seat[data-seat="${actor}"] .opp-avatar-wrap`) || document.querySelector(`.opp-seat[data-seat="${actor}"]`);
+        const card = lobo77.cards[v.last.id];
+        if (card) animateCardFlight(source, cardAsset(card));
+      } catch (_) {}
+    }
     __caseLastRev = snapshot.revision;
     matchMeta.revision = snapshot.revision;
     state = v;

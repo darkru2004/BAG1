@@ -3179,7 +3179,7 @@ function applyMove(state, seat, move) {
   const p = state.players[seat];
   if (move.type === "take_good") {
     const c = state.market[move.marketIdx]; if (!c || c === "camel" || p.hand.length >= 7) return false;
-    p.hand.push(c); state.market[move.marketIdx] = null; state.lastAction = { seat, type: "take_good", card: c };
+    p.hand.push(c); state.market[move.marketIdx] = null; state.lastAction = { seat, type: "take_good", card: c, marketIdx: move.marketIdx };
     if (!refillMarket(state)) { finishRound(state, "덱 소진"); state.revision++; return true; }
   } else if (move.type === "take_camels") {
     let taken = 0; for (let i = 0; i < 5; i++) if (state.market[i] === "camel") { state.market[i] = null; taken++; }
@@ -3193,7 +3193,7 @@ function applyMove(state, seat, move) {
     handIdxs.slice().sort((a,b) => b-a).forEach(hi => p.hand.splice(hi, 1));
     p.camels -= camelCount; taken.forEach(c => p.hand.push(c));
     marketIdxs.forEach((mi, k) => { state.market[mi] = given[k]; });
-    state.lastAction = { seat, type: "exchange", count: taken.length };
+    state.lastAction = { seat, type: "exchange", count: taken.length, marketIdxs: marketIdxs.slice() };
   } else if (move.type === "sell") {
     const { good, count } = move; if (!canSell(state, seat, good, count)) return false;
     let rem = count;
@@ -4301,7 +4301,7 @@ const caseUi = {
     }
     const v = snapshot.view;
     document.getElementById("startOverlay").classList.remove("show");
-    if (__prevRenderView && v.revision !== __prevRenderView.revision && v.lastAction) {
+    if (__prevRenderView && v.round === __prevRenderView.round && v.revision === __prevRenderView.revision + 1 && v.lastAction) {
       try { animateMoveFX(__prevRenderView, v.lastAction.seat, v.lastAction); } catch {}
     }
     if (!__prevRenderView || v.round !== __prevRenderView.round) {

@@ -5379,9 +5379,9 @@ window.BA_TTR_MODULE = BA_TTR_MODULE;
       },
       note() {},
       requestSync() {},
-      _pushView(v) {
+      _pushView(v, revision) {
         api.view = v;
-        for (const fn of listeners) { try { fn(v); } catch {} }
+        for (const fn of listeners) { try { fn(v, revision); } catch {} }
       }
     };
     return api;
@@ -5523,7 +5523,7 @@ window.BA_TTR_MODULE = BA_TTR_MODULE;
         return;
       }
       const v = snapshot.view;
-      __caseNet._pushView(v);
+      __caseNet._pushView(v, snapshot.revision);
       if (v.phase === 'ended') {
         if (!__caseEndShown) {
           __caseEndShown = true;

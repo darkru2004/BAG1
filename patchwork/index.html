@@ -1660,7 +1660,9 @@ function playMoveFX(prevSnap, move, seat) {
   const cashDiff = newP.cash - oldP.cash;
   const bonusWon = prevSnap.bonus < 0 && state.bonus === seat;
   const boardEl = document.getElementById("quilt-grid");
-  const cells = boardEl ? boardEl.querySelectorAll(".q-cell") : [];
+  const shownSeat = isHumanTurn() ? state.turn : (playerInfos[0].type === "human" ? 0 : state.turn);
+  const actorBoard = seat === shownSeat ? boardEl : document.getElementById("btn-opp-peek");
+  const cells = actorBoard ? actorBoard.querySelectorAll(seat === shownSeat ? ".q-cell" : ".mq-cell") : [];
 
   if (move.kind === "buy" || move.kind === "leather") {
     SFX.place(move.kind === "leather");
@@ -1670,6 +1672,9 @@ function playMoveFX(prevSnap, move, seat) {
       let sx = 0, sy = 0;
       placed.forEach(i => {
         const c = cells[i]; c.classList.add("fx-pop");
+        if (seat !== shownSeat && c.animate) c.animate([
+          {transform:'scale(.6)',opacity:.4},{transform:'scale(1.25)',opacity:1},{transform:'scale(1)',opacity:1}
+        ], {duration:240,easing:'ease-out'});
         const rc = c.getBoundingClientRect();
         sx += rc.left + rc.width / 2; sy += rc.top + rc.height / 2;
       });
@@ -2420,9 +2425,10 @@ const caseUi = {
     setNetBadge(isOnline ? `온라인 · ${mySeat + 1}P` : "");
     if (!snapshot || !snapshot.view) { return; }
     const cur = JSON.parse(JSON.stringify(snapshot.view));
-    const changed = snapshot.revision !== __lastRev, prev = __prevState;
+    const changed = snapshot.revision !== __lastRev, prev = snapshot.revision === __lastRev + 1 ? __prevState : null;
     state = cur;
     if (changed) { __lastRev = snapshot.revision; selectedTileId = null; anchor = null; orientIdx = 0; }
+    if (!cur.done) autoPickDefaultTile();
     render();
     if (changed && prev) {
       const mv = inferMove(prev, cur);
@@ -2433,7 +2439,6 @@ const caseUi = {
       if (!__resultShown) { __resultShown = true; showResult(); }
       updateResultButton();
     } else {
-      autoPickDefaultTile(); render();
       if (context.mode === "standalone" && playerInfos.every(p => p.type === "human") && context.seat !== cur.turn) controls.setLocalSeat?.(cur.turn);
     }
   },

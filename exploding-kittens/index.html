@@ -2260,23 +2260,37 @@ function addLog(msg) {
   if (logs.length > 60) logs.pop();
 }
 
+function backCardHTML() {
+  const url = EK_ART["assets/back.webp"];
+  const hasBack = loadedArt.has('back') && !!url;
+  return `<div class="ek-card ek-back${hasBack ? ' has-art' : ''}"${hasBack ? ` style="background-image:url('${url}')"` : ''}>
+    <div class="ek-back-emblem">🐾</div><div class="ek-back-ring">BOOM</div></div>`;
+}
+function ekSeatAnchor(seat) {
+  return seat === mySeat ? myHandEl : oppsEl.querySelector(`.ek-opp[data-seat="${seat}"]`);
+}
 function processEvents(events) {
   for (const e of events) {
     switch (e.k) {
       case 'draw':
         sfx.draw();
-        flyCard(deckPile, e.seat === mySeat ? myHandEl : oppsEl.querySelector(`.ek-opp[data-seat="${e.seat}"]`), `<div class="ek-card ek-back"><div class="ek-back-emblem">🐾</div></div>`);
+        flyCard(deckPile, ekSeatAnchor(e.seat), backCardHTML());
         addLog(`${nameOf(e.seat)} 카드 1장 뽑음`);
         expressions[e.seat] = 'neutral';
         break;
       case 'play':
         sfx.play();
-        flyCard(e.seat === mySeat ? myHandEl : oppsEl.querySelector(`.ek-opp[data-seat="${e.seat}"]`), discardPile, cardHTML(`${e.type}_01`));
+        flyCard(e.seat === mySeat && e.ids?.[0] ? myHandEl.querySelector(`[data-id="${e.ids[0]}"]`) || myHandEl : ekSeatAnchor(e.seat), discardPile, cardHTML(e.ids?.[0] || `${e.type}_01`));
         addLog(`${nameOf(e.seat)} → ${actionName(e.type)}${e.target != null ? ` (${nameOf(e.target)})` : ''}`);
         expressions[e.seat] = 'thinking';
         break;
       case 'combo':
         sfx.play();
+        for (let i = 0; i < Math.min(5, e.n || 0); i++) {
+          const id = e.ids?.[i];
+          const from = e.seat === mySeat && id ? myHandEl.querySelector(`[data-id="${id}"]`) || myHandEl : ekSeatAnchor(e.seat);
+          flyCard(from, discardPile, id ? cardHTML(id) : backCardHTML(), null, i * 55);
+        }
         addLog(`${nameOf(e.seat)} → ${e.n}장 조합 (${nameOf(e.target)}${e.wanted ? `, ${TYPES[e.wanted].name} 지목` : ''})`);
         break;
       case 'nope':
@@ -2312,12 +2326,13 @@ function processEvents(events) {
         addLog(`🔮 ${nameOf(e.seat)} 미래 보기`);
         break;
       case 'give':
+        flyCard(ekSeatAnchor(e.seat), ekSeatAnchor(e.to), backCardHTML());
         addLog(`🎁 ${nameOf(e.seat)} → ${nameOf(e.to)}에게 1장 전달`);
         break;
       case 'steal':
         sfx.steal();
         hitOpp(e.from);
-        flyCard(oppsEl.querySelector(`.ek-opp[data-seat="${e.from}"]`), e.seat === mySeat ? myHandEl : oppsEl.querySelector(`.ek-opp[data-seat="${e.seat}"]`), `<div class="ek-card ek-back"><div class="ek-back-emblem">🐾</div></div>`);
+        flyCard(ekSeatAnchor(e.from), ekSeatAnchor(e.seat), backCardHTML());
         addLog(`🫳 ${nameOf(e.seat)} → ${nameOf(e.from)}에게서 1장 강탈`);
         expressions[e.seat] = 'happy';
         expressions[e.from] = 'surprised';
@@ -2404,7 +2419,7 @@ function cardHTML(id) {
 }
 
 // Physical card flight animation between deck / discard / seat
-function flyCard(fromEl, toEl, html, onDone) {
+function flyCard(fromEl, toEl, html, onDone, delay = 0) {
   if (!fromEl || !toEl) { onDone?.(); return; }
   const r1 = fromEl.getBoundingClientRect();
   const r2 = toEl.getBoundingClientRect();
@@ -2415,12 +2430,15 @@ function flyCard(fromEl, toEl, html, onDone) {
   ghost.style.top = `${r1.top + r1.height / 2 - 56}px`;
   ghost.style.transform = 'scale(0.95) rotate(-8deg)';
   document.body.appendChild(ghost);
-  requestAnimationFrame(() => {
+  if (delay) ghost.style.opacity = '0';
+  const launch = () => requestAnimationFrame(() => {
+    ghost.style.opacity = '1';
     const dx = (r2.left + r2.width / 2) - (r1.left + r1.width / 2);
     const dy = (r2.top + r2.height / 2) - (r1.top + r1.height / 2);
     ghost.style.transform = `translate(${dx}px, ${dy}px) scale(1.04) rotate(8deg)`;
+    setTimeout(() => { ghost.style.opacity = '0'; setTimeout(() => { ghost.remove(); onDone?.(); }, 160); }, 280);
   });
-  setTimeout(() => { ghost.style.opacity = '0'; setTimeout(() => { ghost.remove(); onDone?.(); }, 160); }, 280);
+  if (delay) setTimeout(launch, delay); else launch();
 }
 function hitOpp(seat) {
   const card = oppsEl.querySelector(`.ek-opp[data-seat="${seat}"]`);
@@ -2475,16 +2493,12 @@ function render() {
   }).join('');
 
   // 중앙 덱 / 버린 더미
-  const hasBack = loadedArt.has('back');
-  deckPile.innerHTML = `<div class="ek-card ek-back${hasBack ? ' has-art' : ''}"${hasBack ? ` style="background-image:url(EK_ART["assets/back.webp"])"` : ''}>
-    <div class="ek-back-emblem">🐾</div>
-    <div class="ek-back-ring">BOOM</div>
-  </div>`;
+  deckPile.innerHTML = backCardHTML();
   deckPile.classList.toggle('pulse', myTurn && s.phase === 'turn');
   btnDraw.classList.toggle('ready-glow', myTurn && s.phase === 'turn');
   BA_NumberMotion.pulse(deckCountEl, s.deck.length);
   const aliveBombs = Math.max(0, aliveSeats(s).length - 1);
-  if (bombCountEl.dataset.v !== String(aliveBombs)) { bombCountEl.dataset.v = String(aliveBombs); bombCountEl.innerHTML = `${aliveBombs}<img class="ek-inline-ico" src=EK_ART["assets/icon-bomb.webp"] alt="폭탄">`; }
+  if (bombCountEl.dataset.v !== String(aliveBombs)) { bombCountEl.dataset.v = String(aliveBombs); bombCountEl.innerHTML = `${aliveBombs}<img class="ek-inline-ico" src=${JSON.stringify(EK_ART["assets/icon-bomb.webp"])} alt="폭탄">`; }
   const prob = s.deck.length ? Math.min(100, Math.round((aliveBombs / s.deck.length) * 100)) : 0;
   let probEl = document.getElementById('prob-badge');
   if (!probEl) {
@@ -2879,13 +2893,17 @@ const caseUi = {
     }
     const v = snapshot.view;
     const changed = snapshot.revision !== __caseLastRev;
-    const hadPrev = __caseLastRev >= 0;
+    const hadPrev = __caseLastRev >= 0 && snapshot.revision === __caseLastRev + 1;
     __caseLastRev = snapshot.revision;
     gameState = v;
-    if (changed && hadPrev && Array.isArray(v.ev) && v.ev.length) {
-      try { processEvents(v.ev); } catch (_) {}
-    }
+    const events = changed && hadPrev && Array.isArray(v.ev) ? v.ev : [];
+    if (events.length) { try { processEvents(events); } catch (_) {} }
     render();
+    for (const e of events) {
+      if (e.k === 'attack') hitOpp(e.to);
+      else if (e.k === 'steal') hitOpp(e.from);
+      else if (e.k === 'out') hitOpp(e.seat);
+    }
   },
   onStatus(context) {
     __caseContext = context;

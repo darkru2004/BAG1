@@ -5055,6 +5055,80 @@ function burstSparks(x, y, color = '#ffe27a', count = 14) {
     } catch (_) {}
   }
 
+  function presentCenturyCaseMove(prev, move) {
+    if (!move || !prev) return;
+    const actor = state.players[move.seat], old = prev.players[move.seat];
+    if (!actor || !old) return;
+    const beforeSp = cloneSpices(old.spices);
+    const beforeGold = old.gold, beforeSilver = old.silver;
+    const isMe = move.seat === meSeat;
+    const trayRect = rectOf(trayEl);
+    const mRect = rectOf(mHost);
+    const ptRect = rectOf(ptHost);
+    const handRect = rectOf(handHost);
+    const restRect = rectOf(restBtn);
+    const coinRect = rectOf(coinBar);
+    const oppRect = rectOf(oppsEl);
+
+    const ev = state.lastEvent;
+    const afterSp = actor.spices;
+    const diff = {};
+    for (const k of SPICES) diff[k] = (afterSp[k] || 0) - (beforeSp[k] || 0);
+
+    const targetRect = isMe ? trayRect : oppRect;
+    if (move.type === 'play') {
+      const gained = [];
+      for (const k of SPICES) for (let i = 0; i < Math.max(0, diff[k]); i++) gained.push(k);
+      if (gained.length && handRect && targetRect) {
+        gained.slice(0, 6).forEach((k, i) => flyCubeFx(isMe ? handRect : oppRect, targetRect, k, i * 55));
+        playSfx('cube');
+      } else if (ev?.kind === 'powerUp') {
+        if (targetRect) {
+          shockRing(targetRect.left + targetRect.width / 2, targetRect.top + targetRect.height / 2, '#d88aff', 4.2);
+          burstSparks(targetRect.left + targetRect.width / 2, targetRect.top + targetRect.height / 2, '#ffe27a', 14);
+          floatText(targetRect.left + targetRect.width / 2, targetRect.top + targetRect.height / 2, '▲ 업그레이드!', '#f0b8ff', 15);
+        }
+        playSfx('upgrade');
+      } else {
+        playSfx('play');
+      }
+      
+    } else if (move.type === 'acquire') {
+      const gained = [];
+      for (const k of SPICES) for (let i = 0; i < Math.max(0, diff[k]); i++) gained.push(k);
+      if (gained.length && mRect && targetRect) {
+        gained.slice(0, 6).forEach((k, i) => flyCubeFx(mRect, targetRect, k, i * 50));
+      }
+      if (move.pay?.length && mRect && targetRect) {
+        move.pay.forEach((k, i) => flyCubeFx(targetRect, mRect, k, i * 45));
+      }
+      playSfx('play');
+    } else if (move.type === 'claim') {
+      const pts = move.pts || ev?.pts || 0;
+      const fxX = ptRect ? ptRect.left + ptRect.width / 2 : 200;
+      const fxY = ptRect ? ptRect.top + ptRect.height / 2 : 220;
+      shockRing(fxX, fxY, '#ffe27a', 5.2);
+      burstSparks(fxX, fxY, '#ffe27a', 22);
+      floatText(fxX, fxY, `+${pts}점!`, '#ffe88a', 22);
+      shakeBoard();
+      if (actor.gold > beforeGold && coinRect && targetRect) flyCoinFx(coinRect, targetRect, true);
+      if (actor.silver > beforeSilver && coinRect && targetRect) flyCoinFx(coinRect, targetRect, false);
+      playSfx('score');
+      if (targetRect) fx.popup(isMe ? trayEl : oppsEl, pts, { eventId: ev?.id });
+    } else if (move.type === 'rest') {
+      if (restRect) {
+        shockRing(restRect.left + restRect.width / 2, restRect.top + restRect.height / 2, '#d88aff', 4.8);
+        burstSparks(restRect.left + restRect.width / 2, restRect.top + restRect.height / 2, '#f6df9d', 12);
+        floatText(restRect.left + restRect.width / 2, restRect.top, '회수 완료!', '#f6df9d', 14);
+      }
+      playSfx('rest');
+    } else if (move.type === 'discard_cube') {
+      if (targetRect) floatText(targetRect.left + targetRect.width / 2, targetRect.top, `${SPICE_INFO[move.spice].name} 정리`, '#ffb89e', 13);
+      playSfx('play');
+    }
+
+  }
+
   function performMove(move,remote=false) {
     if (disposed || !move) return;
     if(isCase){if(state.turn!==meSeat)return;ctx.caseSubmit?.(move);return;}
@@ -5274,29 +5348,17 @@ function burstSparks(x, y, color = '#ffe27a', count = 14) {
     netMove(seat,move){if(isGuest||!netLegal(state,seat,move))return false;performMove(move,true);return true;},
     netReceive(view){if(!isGuest)return;state=view;root.style.visibility='';activeModal=null;render();if(state.phase==='game_over'){showResultBoard();ctx.finish?.(result(state));}},
     caseUpdate(view, changed, ctxInfo) {
-      const prevRev = state?.rev ?? -1;
+      const prev = state;
+      const prevRev = prev?.rev ?? -1;
       state = view;
       root.style.visibility = '';
       if (changed) {
         activeModal = null;
         const ev = state.lastEvent;
-        if (ev && prevRev >= 0) {
+        if (ev && prevRev >= 0 && state.rev === prevRev + 1 && ctxInfo?.mode !== "auto") {
           try {
-            if (ev.kind === 'score') {
-              const ptRect = rectOf(ptHost);
-              const fxX = ptRect ? ptRect.left + ptRect.width / 2 : 200;
-              const fxY = ptRect ? ptRect.top + ptRect.height / 2 : 220;
-              shockRing(fxX, fxY, '#ffe27a', 5.2);
-              burstSparks(fxX, fxY, '#ffe27a', 22);
-              floatText(fxX, fxY, `+${ev.pts || 0}점!`, '#ffe88a', 22);
-              shakeBoard();
-              playSfx('score');
-            } else if (ev.kind === 'powerUp') {
-              playSfx('upgrade');
-            } else if (ev.kind === 'gain' || ev.kind === 'combo' || ev.kind === 'draw') {
-              playSfx('play');
-            } else if (ev.kind === 'turnStart') {
-              playSfx('rest');
+            if (state.rev === prevRev + 1) {
+              presentCenturyCaseMove(prev, state.lastFxAction);
             }
             if (ev.seat != null) {
               const mKey = (ev.kind === 'win') ? 'win' : (ev.kind === 'loss') ? 'bad' : (ev.kind === 'score' || ev.kind === 'gain' || ev.kind === 'powerUp') ? 'good' : null;
@@ -5314,6 +5376,9 @@ function burstSparks(x, y, color = '#ffe27a', count = 14) {
         }
       }
       render();
+      if (changed && state.rev === prevRev + 1 && state.lastFxAction?.type === 'play' && state.lastFxAction.seat === meSeat && ctxInfo?.mode !== 'auto') {
+        try { pulseTraySlots(state.players[meSeat].spices); } catch (_) {}
+      }
       if (state.phase === 'game_over') {
         if (!modalLayer.querySelector('.csr-res-bg')) {
           burstSparks(200, 320, '#ffe27a', 36);
@@ -5471,7 +5536,13 @@ function burstSparks(x, y, color = '#ffe27a', count = 14) {
     apply(st, seat, action) {
       const clone = JSON.parse(JSON.stringify(st));
       if (!netLegal(clone, seat, action)) return clone;
+      const pay = action.type === 'acquire'
+        ? (Array.isArray(action.pay) && action.pay.length === action.index ? action.pay.slice() : autoSkipPayment(st.players[seat].spices, action.index) || [])
+        : [];
       applyMove(clone, action);
+      clone.lastFxAction = { seat, type: action.type, pay,
+        ...(action.type === 'claim' ? { pts: st.pointMarket[action.index]?.pts || 0 } : {}),
+        ...(action.type === 'discard_cube' ? { spice: action.spice } : {}) };
       return clone;
     },
     chooseAction(snapshot, { seat, character, skill }) {

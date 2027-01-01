@@ -2805,6 +2805,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
       endReason: state.endReason || null,
       endWinnerSeat: state.endWinnerSeat ?? null,
       lastLog: state.lastLog || '',
+      lastFxAction: state.lastFxAction || null,
       activeSet: state.activeSet ? {
         ownerSeat: state.activeSet.ownerSeat,
         cards: (state.activeSet.cards || []).map(baCloneCard),
@@ -4949,6 +4950,11 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
   function scApplyAction(st, seat, action) {
     const next = JSON.parse(JSON.stringify(st));
     next.revision = (next.revision || 0) + 1;
+    next.lastFxAction = { type: action.type, seat };
+    if (action.type === 'scout') {
+      next.lastFxAction.side = action.side;
+      next.lastFxAction.isSS = !!action.isSS;
+    }
     if (next.roundOver && action.type === 'next_round') {
       next.round += 1;
       const order = Array.isArray(next.turnOrder) && next.turnOrder.length === next.playerCount ? next.turnOrder : Array.from({ length: next.playerCount }, (_, i) => i);
@@ -5179,6 +5185,45 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
     btn.disabled = !(__caseContext.rematchAllowed || __caseContext.exitAllowed);
   }
 
+  // Presentation only: never reapply game rules or expose a hidden hand.
+  function presentScoutCaseMove(prev, next) {
+    if (isAutoMode || !prev || !next.lastFxAction) return;
+    const m = next.lastFxAction, seat = m.seat;
+    const stage = document.getElementById('stageOval');
+    const actor = seat === mySeat ? document.getElementById('handRail') : BA_CardEngine.getOpponentAnchor(seat);
+    if (m.type === 'show' && next.activeSet?.ownerSeat === seat) {
+      const played = next.activeSet.cards;
+      const cap = prev.activeSet?.cards?.length || 0;
+      BA_FXEngine.play('play', { from: BA_FXEngine.rect(actor), cards: played, count: played.length });
+      if (played.length >= 3) screenShake();
+      burst(0.5, 0.44, played.length >= 3 ? 34 : 16, '#ffe98a');
+      BA_NumberMotion.popup(stage, cap ? '+' + cap + '장 획득!' : setLabel(next.activeSet.info) + '!', seat === mySeat ? 'gold' : 'crimson');
+    } else if (m.type === 'scout' && prev.activeSet?.cards?.length) {
+      const cards = prev.activeSet.cards;
+      const raw = m.side === 'left' ? cards[0] : cards[cards.length - 1];
+      BA_FXEngine.play('scout', { from: BA_FXEngine.rect(stage), to: BA_FXEngine.rect(actor), cardArt: artSlot('card_art', cardTop(raw)) });
+      if (prev.playerCount === 2) BA_TokenEngine.flyToken('chip', actor, stage);
+      else {
+        const owner = prev.activeSet.ownerSeat;
+        const target = owner === mySeat ? document.getElementById('hudChips') : BA_CardEngine.getOpponentAnchor(owner);
+        BA_TokenEngine.flyToken('chip', stage, target);
+      }
+      if (m.isSS) {
+        BA_FXEngine.play('scout_show');
+        BA_TokenEngine.flyToken('ticket', seat === mySeat ? document.getElementById('btnSS') : actor, stage);
+        burst(0.5, 0.56, 22, '#ffe073');
+      } else {
+        burst(0.5, 0.65, 14, '#7bf0b9');
+      }
+    } else if (m.type === 'flip_hand' && seat === mySeat) {
+      sfx.flip();
+    }
+    if (!prev.roundOver && next.roundOver) {
+      BA_FXEngine.play(next.matchOver ? 'win' : 'round_end');
+      burst(0.5, 0.35, 50, '#ffe885');
+    }
+  }
+
   const caseUi = {
     render(snapshot, context, controls) {
       __caseControls = controls;
@@ -5215,7 +5260,8 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
       }
       baSetStatus(context.mode === 'multiplayer' ? `온라인 · ${mySeat + 1}P` : '');
       const v = snapshot.view;
-      const changed = snapshot.revision !== __caseLastRev;
+      const consecutive = __caseLastRev >= 0 && snapshot.revision === __caseLastRev + 1;
+      if (consecutive) { try { presentScoutCaseMove(state, v); } catch (_) {} }
       __caseLastRev = snapshot.revision;
       const enriched = {
         ...v,

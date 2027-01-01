@@ -4461,6 +4461,7 @@ function sanitizeStateForSeat(state, viewerSeat) {
     unlockedColors: state.unlockedColors,
     ranking: state.ranking,
     events: state.events,
+    lastFxAction: state.lastFxAction || null,
     players: state.players.map(p => ({
       seat: p.seat,
       type: p.type,
@@ -5320,7 +5321,10 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         const clone = JSON.parse(JSON.stringify(st));
         clone.rngSeed = (((clone.rngSeed >>> 0) + 0x9E3779B9) >>> 0) || 1;
         const r = createRng(clone.rngSeed);
-        quacksApplyOne(clone, seat, action, r);
+        const res = quacksApplyOne(clone, seat, action, r);
+        clone.lastFxAction = res?.ok ? { seat, type: action.type,
+          exploded: !!clone.players[seat]?.exploded || (clone.events || []).slice((st.events || []).length).some(e => e.type === 'explode' && e.seat === seat)
+        } : null;
         return clone;
       },
       chooseAction(snapshot, { seat, character, skill, random }) {
@@ -5426,6 +5430,30 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
       return copy;
     }
 
+    function presentQuacksCaseMove(prev, next) {
+      if (isAutoMode || !prev || next.lastFxAction?.seat !== mySeat) return;
+      const m = next.lastFxAction, old = prev.players[mySeat], p = next.players[mySeat];
+      if (!old || !p) return;
+      if (m.type === 'draw' && m.exploded) {
+        triggerShake(); sfxExplode(); fxBurst('#ff5b5b', 22, true); fxFloat('가마솥 폭발!', '#ff8080');
+        try { playScene(fx, 'crit', {}, {}); } catch {}
+        toast('흰색 합계 초과! 가마솥 폭발!');
+      } else if (m.type === 'draw') {
+        sfxDraw(); fxBurst('#7de3a6', 8, false);
+        try { playScene(fx, 'turnStart', {}, {}); } catch {}
+      } else if (m.type === 'stop') {
+        sfxStop(); fxFloat('스톱', '#f3d999');
+      } else if (m.type === 'buy' || m.type === 'ruby') {
+        sfxBuy(); fxBurst('#f3d999', 14, true);
+        try { playScene(fx, 'gain', {}, {}); } catch {}
+      } else if (m.type === 'flask') {
+        sfxFlask(); fxBurst('#59d2ff', 16, true); fxFloat('플라스크 정화!', '#8ad8ff');
+        try { playScene(fx, 'powerUp', {}, {}); } catch {}
+      }
+      if (p.vp > old.vp) fxFloat('+' + (p.vp-old.vp) + ' VP', '#f3d999');
+      if (p.rubies > old.rubies) fxFloat('+' + (p.rubies-old.rubies) + ' 루비', '#ff8ea4');
+    }
+
     const caseUi = {
       render(snapshot, context, controls) {
         __caseControls = controls;
@@ -5456,13 +5484,14 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
         }
         const prev = matchState;
         const v = enrichQuacksPlayers(snapshot.view, context.players);
-        const changed = snapshot.revision !== __caseLastRev;
+        const changed = __caseLastRev >= 0 && snapshot.revision === __caseLastRev + 1;
         __caseLastRev = snapshot.revision;
         matchState = v;
         if (changed && prev && prev.phase !== v.phase && v.phase === 'evaluation') {
           try { diceImpact?.roll?.(); } catch {}
         }
         render();
+        if (changed) { try { presentQuacksCaseMove(prev, v); } catch (_) {} }
         if (v.phase === 'finished') {
           if (!__caseEndShown) {
             __caseEndShown = true;

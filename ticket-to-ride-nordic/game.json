@@ -20,7 +20,7 @@
   "cover": "assets/cover.png",
   "protocolVersion": 1,
   "spine": "assets/spine.png",
-  "uiRevision": 6,
+  "uiRevision": 7,
   "onlineBots": true,
   "caseVersion": "0.1.1",
   "entry": "index.html",

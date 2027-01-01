@@ -20,7 +20,7 @@
   "protocolVersion": 1,
   "networkVersion": 1,
   "orientation": "portrait",
-  "uiRevision": 6,
+  "uiRevision": 7,
   "spine": "assets/spine.png",
   "caseVersion": "0.1.1",
   "entry": "index.html",
