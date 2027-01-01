@@ -2737,7 +2737,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"lobo-77","nameKo":"로보 77","nameEn":"Lobo 77","version":"1.0.1","players":{"min":2,"max":8},"leaguePlayers":[2,8],"onlinePlayers":{"min":2,"max":4},"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"cover.png","spine":"spine.png","protocolVersion":1,"options":{"quickEnd":{"type":"boolean","default":false,"label":"빠른 종료 (첫 실제 탈락 시)"}},"relayId":"s2-lobo-77","s1FrozenRef":"f07157073b7d38f3bbbe1a806d3bb2f57a0bf24e","onlineBots":true,"uiRevision":9,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5,6,7,8],"bgm":"bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"lobo-77","nameKo":"로보 77","nameEn":"Lobo 77","version":"1.0.1","players":{"min":2,"max":8},"leaguePlayers":[2,8],"onlinePlayers":{"min":2,"max":4},"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"cover.png","spine":"spine.png","protocolVersion":1,"options":{"quickEnd":{"type":"boolean","default":false,"label":"빠른 종료 (첫 실제 탈락 시)"}},"relayId":"s2-lobo-77","s1FrozenRef":"f07157073b7d38f3bbbe1a806d3bb2f57a0bf24e","onlineBots":true,"uiRevision":10,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5,6,7,8],"bgm":"bgm.mp3"}</script>
 </head>
 <body>
 <div id="viewport">
@@ -3628,9 +3628,54 @@ function showRoundEnd() {
   renderRankRows();
   document.getElementById("ov-end").classList.add("show");
 }
+let lbFinaleTimers = [];
+let lbFinaleKey = null;
+let lbFinaleDone = false;
+function lbClearFinale() { lbFinaleTimers.forEach(t => clearTimeout(t)); lbFinaleTimers = []; }
 function showGameEnd() {
-  SFX.win();
   const res = lobo77.result(state);
+  const key = (__caseContext?.matchId || "local") + ":" + (res.ranking || []).map(r => `${r.seat}=${r.rank}`).join(",");
+  if (__caseContext?.mode !== "auto" && lbFinaleKey !== key && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+    lbFinaleKey = key;
+    const old = document.getElementById("lbFinaleOverlay"); if (old) old.remove();
+    const ov = document.createElement("div");
+    ov.id = "lbFinaleOverlay";
+    ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(16,8,6,0.9);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;";
+    ov.innerHTML = `<div style="width:min(94vw,420px);max-height:86dvh;overflow:auto;border-radius:16px;padding:16px;color:#fff2dc;background:radial-gradient(circle at 50% -15%,rgba(255,130,65,0.28),transparent 55%),linear-gradient(180deg,#3a1912,#160907);border:2px solid #f29a4b;box-shadow:0 22px 58px rgba(0,0,0,0.88);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <span id="lbFBadge" style="font-size:11px;font-weight:800;color:#ffe4a0;background:rgba(242,154,75,0.2);border:1px solid rgba(242,154,75,0.5);border-radius:99px;padding:3px 9px;">77 최종 판정</span>
+        <button type="button" id="lbFSkip" style="font-size:11px;font-weight:800;color:#fff2dc;background:rgba(255,255,255,0.14);border:1px solid rgba(255,224,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+      </div>
+      <h3 style="margin:0;text-align:center;font-size:18px;color:#ffe49c;">로보 77 경기 종료!</h3>
+      <div id="lbFStep" style="text-align:center;font-size:12px;font-weight:800;color:#ffd3a0;margin:6px 0 10px;">하위 탈락자부터 순위를 공개합니다…</div>
+      <div id="lbFList" style="display:grid;gap:6px;"></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const listEl = ov.querySelector("#lbFList"), stepEl = ov.querySelector("#lbFStep"), badgeEl = ov.querySelector("#lbFBadge");
+    const close = (withSfx) => { lbClearFinale(); lbFinaleDone = true; ov.remove(); if (withSfx) { try { SFX.win(); } catch (_) {} } showGameEnd(); };
+    ov.querySelector("#lbFSkip").onclick = () => close(false);
+    const rev = (res.ranking || []).slice().sort((a, b) => b.rank - a.rank || b.seat - a.seat);
+    const gap = rev.length > 1 ? Math.min(720, Math.floor(2500 / rev.length)) : 600;
+    lbClearFinale(); lbFinaleDone = false;
+    rev.forEach((r, idx) => {
+      const isWin = r.rank === 1;
+      const delay = idx === rev.length - 1 ? 4050 : (800 + idx * gap);
+      lbFinaleTimers.push(setTimeout(() => {
+        if (lbFinaleDone) return;
+        const row = document.createElement("div");
+        row.style.cssText = `padding:7px 10px;border-radius:10px;background:${isWin ? "linear-gradient(90deg,rgba(255,204,76,0.28),rgba(255,204,76,0.08))" : "rgba(255,255,255,0.07)"};border:1px solid ${isWin ? "#ffd569" : "rgba(242,154,75,0.28)"};display:flex;justify-content:space-between;font-weight:800;font-size:13px;`;
+        row.innerHTML = `<span>${r.rank}위 · ${roster[r.seat]?.name || ("P" + (r.seat + 1))}</span><span>${r.score ?? 0}점</span>`;
+        listEl.prepend(row);
+        stepEl.textContent = isWin ? `최후 생존 우승: ${roster[r.seat]?.name || ""}!` : `${r.rank}위 탈락: ${roster[r.seat]?.name || ""}`;
+        if (isWin) badgeEl.textContent = "생존 우승!";
+      }, delay));
+    });
+    lbFinaleTimers.push(setTimeout(() => { if (!lbFinaleDone) { badgeEl.textContent = "발표 직전"; stepEl.textContent = "최후의 1인은…"; } }, 3350));
+    lbFinaleTimers.push(setTimeout(() => { if (!lbFinaleDone) close(true); }, 5050));
+    return;
+  }
+  lbFinaleKey = key;
+  SFX.win();
   document.getElementById("end-title").textContent = "게임 종료!";
   document.getElementById("end-sub").textContent = `${res.summary} · 우승: ${roster[res.detail.winner]?.name || "-"}`;
   document.getElementById("btn-next-round").style.display = "none";

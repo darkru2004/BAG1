@@ -985,7 +985,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"patchwork","nameKo":"패치워크","nameEn":"Patchwork","version":"1.0.1","players":{"min":2,"max":2},"leaguePlayers":[2],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","bgm":"assets/bgm.mp3","protocolVersion":1,"networkVersion":1,"orientation":"portrait","uiRevision":8,"spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2],"onlineBots":false}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"patchwork","nameKo":"패치워크","nameEn":"Patchwork","version":"1.0.1","players":{"min":2,"max":2},"leaguePlayers":[2],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","bgm":"assets/bgm.mp3","protocolVersion":1,"networkVersion":1,"orientation":"portrait","uiRevision":9,"spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2],"onlineBots":false}</script>
 </head>
 <body>
 <div class="app" id="pw-app">
@@ -2118,8 +2118,52 @@ function renderDock() {
 
 function render() { renderHUD(); renderTrack(); renderBoard(); renderDock(); patchDialogueView(); }
 
+let pwFinaleTimers = [];
+let pwFinaleKey = null;
+let pwFinaleDone = false;
+function pwClearFinale() { pwFinaleTimers.forEach(t => clearTimeout(t)); pwFinaleTimers = []; }
 function showResult() {
   const res = result(state);
+  const s0 = score(state, 0), s1 = score(state, 1);
+  const key = (__ctx?.matchId || "local") + ":" + s0 + "," + s1 + "," + state.bonus + "," + state.firstEnd;
+  if (__ctx?.mode !== "auto" && pwFinaleKey !== key && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+    pwFinaleKey = key;
+    const old = document.getElementById("pwFinaleOverlay"); if (old) old.remove();
+    const ov = document.createElement("div");
+    ov.id = "pwFinaleOverlay";
+    ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(18,12,9,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;";
+    ov.innerHTML = `<div style="width:min(94vw,420px);border-radius:16px;padding:16px;color:#fff3df;background:radial-gradient(circle at 50% -15%,rgba(235,190,115,0.24),transparent 55%),linear-gradient(180deg,#39261b,#19100b);border:2px solid #d9ab62;box-shadow:0 22px 58px rgba(0,0,0,0.88);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <span id="pwFBadge" style="font-size:11px;font-weight:800;color:#ffe5a4;background:rgba(217,171,98,0.18);border:1px solid rgba(217,171,98,0.5);border-radius:99px;padding:3px 9px;">퀼트 최종 정산</span>
+        <button type="button" id="pwFSkip" style="font-size:11px;font-weight:800;color:#fff3df;background:rgba(255,255,255,0.14);border:1px solid rgba(255,224,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+      </div>
+      <h3 style="margin:0;text-align:center;font-size:18px;color:#ffe49c;">패치워크 최종 점수 공개</h3>
+      <div id="pwFStep" style="text-align:center;font-size:12px;font-weight:800;color:#f4d8a1;margin:6px 0 10px;">보유 단추 점수를 확인합니다…</div>
+      <div id="pwFList" style="display:grid;gap:6px;"></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const listEl = ov.querySelector("#pwFList"), stepEl = ov.querySelector("#pwFStep"), badgeEl = ov.querySelector("#pwFBadge");
+    const close = () => { pwClearFinale(); pwFinaleDone = true; ov.remove(); showResult(); };
+    ov.querySelector("#pwFSkip").onclick = close;
+    const paint = (stage) => {
+      listEl.innerHTML = [0, 1].map(i => {
+        const p = state.players[i], empty = 81 - p.area, bonus = state.bonus === i ? 7 : 0;
+        const val = stage === 0 ? p.cash : stage === 1 ? (p.cash + bonus) : (p.cash + bonus - empty * 2);
+        const det = stage === 0 ? `단추 ${p.cash}` : stage === 1 ? `단추 ${p.cash} · 7×7 보너스 +${bonus}` : `단추 ${p.cash} · 보너스 +${bonus} · 빈칸 -${empty * 2}`;
+        return `<div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.07);border:1px solid rgba(217,171,98,0.28);display:flex;justify-content:space-between;align-items:center;">
+          <div><div style="font-weight:800;font-size:13px;">${playerInfos[i].name}</div><div style="font-size:10.5px;color:#e5d2b2;">${det}</div></div>
+          <div style="font-weight:900;font-size:16px;color:#ffe49c;">${val}점</div>
+        </div>`;
+      }).join("");
+    };
+    pwClearFinale(); pwFinaleDone = false; paint(0);
+    pwFinaleTimers.push(setTimeout(() => { if (!pwFinaleDone) { paint(1); stepEl.textContent = "7×7 특별 타일 보너스(+7)를 확인합니다…"; } }, 1350));
+    pwFinaleTimers.push(setTimeout(() => { if (!pwFinaleDone) { paint(2); stepEl.textContent = "빈칸 감점(칸당 −2점)을 반영했습니다!"; } }, 2700));
+    pwFinaleTimers.push(setTimeout(() => { if (!pwFinaleDone) { badgeEl.textContent = "발표 직전"; stepEl.textContent = s0 === s1 ? "동점! 53칸 선도달자를 확인합니다…" : "최고의 퀼트 장인은…"; } }, 3850));
+    pwFinaleTimers.push(setTimeout(() => { if (!pwFinaleDone) close(); }, 5000));
+    return;
+  }
+  pwFinaleKey = key;
   const wSeat = res.ranking.find(r => r.rank === 1).seat;
   $("winner-box").textContent = `${playerInfos[wSeat].name} 승리! (${score(state, 0)} : ${score(state, 1)})`;
   $("tiebreak-note").textContent = score(state, 0) === score(state, 1)

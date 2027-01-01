@@ -2877,7 +2877,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"jaipur","nameKo":"자이푸르","nameEn":"Jaipur","version":"1.0.3","caseVersion":"0.1.1","uiRevision":13,"entry":"index.html","players":{"min":2,"max":2},"supportedPlayers":[2],"leaguePlayers":[2],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"jaipur","nameKo":"자이푸르","nameEn":"Jaipur","version":"1.0.3","caseVersion":"0.1.1","uiRevision":14,"entry":"index.html","players":{"min":2,"max":2},"supportedPlayers":[2],"leaguePlayers":[2],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3"}</script>
 <style>/* Player-inclusive HUD audit repair */
 .jaipur-profile-row{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0}.jaipur-profile-row .opp-ribbon{flex:1 1 0!important;min-width:0!important}.jaipur-profile-row #s2SelfProfile{flex:0 1 45%;min-width:0;max-width:45%;padding:3px 5px;border:1px solid #96723e;border-radius:5px;background:#342219}.jaipur-profile-row #s2SelfProfile.self-turn{border-color:#ffe6a1;box-shadow:0 0 8px #d5a34c}.jaipur-profile-row .s2-self-name{overflow:hidden;text-overflow:ellipsis}
 </style>
@@ -4319,6 +4319,39 @@ const caseUi = {
     state = __jpPseudoStateFromView(v, mySeat);
     render(v);
     if (v.phase === "round_end" || v.phase === "match_end") {
+      if (v.phase === "match_end") {
+        try {
+          const jpKey = (__caseContext?.matchId || "local") + ":" + (v.seals || []).join(",");
+          if (__caseContext?.mode !== "auto" && window.__jpFinaleKey !== jpKey && !(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+            window.__jpFinaleKey = jpKey;
+            const old = document.getElementById("jpFinaleOverlay"); if (old) old.remove();
+            const s0 = v.seals?.[0] || 0, s1 = v.seals?.[1] || 0;
+            const winSeat = s0 > s1 ? 0 : (s1 > s0 ? 1 : -1);
+            const meWon = winSeat === mySeat;
+            const ov = document.createElement("div");
+            ov.id = "jpFinaleOverlay";
+            ov.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(18,11,6,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;";
+            ov.innerHTML = `<div style="width:min(94vw,410px);border-radius:16px;padding:16px;color:#fff2d8;background:radial-gradient(circle at 50% -15%,rgba(244,190,82,0.28),transparent 55%),linear-gradient(180deg,#3d2214,#1a0e08);border:2px solid #e6b34b;box-shadow:0 22px 58px rgba(0,0,0,0.88);text-align:center;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                <span id="jpFBadge" style="font-size:11px;font-weight:800;color:#ffe6a2;background:rgba(230,179,75,0.2);border:1px solid rgba(230,179,75,0.5);border-radius:99px;padding:3px 9px;">마하라자의 인장</span>
+                <button type="button" id="jpFSkip" style="font-size:11px;font-weight:800;color:#fff2d8;background:rgba(255,255,255,0.14);border:1px solid rgba(255,224,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+              </div>
+              <h3 style="margin:0;font-size:18px;color:#ffe49c;">자이푸르 최종 결판</h3>
+              <div id="jpFStep" style="font-size:12.5px;font-weight:800;color:#f4d89b;margin:8px 0 12px;">두 상인의 우수 인장을 확인합니다…</div>
+              <div id="jpFSeals" style="font-size:22px;font-weight:900;color:#ffe69b;letter-spacing:0.06em;margin:8px 0;">인장 집계 중</div>
+            </div>`;
+            document.body.appendChild(ov);
+            const stepEl = ov.querySelector("#jpFStep"), sealsEl = ov.querySelector("#jpFSeals"), badgeEl = ov.querySelector("#jpFBadge");
+            const timers = []; let done = false;
+            const close = () => { done = true; timers.forEach(clearTimeout); ov.remove(); };
+            ov.querySelector("#jpFSkip").onclick = close;
+            timers.push(setTimeout(() => { if (done) return; sealsEl.textContent = `${v.seals?.[mySeat] || 0} : ${v.seals?.[1 - mySeat] || 0}`; stepEl.textContent = "우수 인장 2개 선취 여부 확인!"; }, 1500));
+            timers.push(setTimeout(() => { if (done) return; badgeEl.textContent = "인장 날인 직전"; stepEl.textContent = "왕실 공식 상인이 될 자는…"; }, 3150));
+            timers.push(setTimeout(() => { if (done) return; badgeEl.textContent = winSeat < 0 ? "무승부" : (meWon ? "최종 승리!" : "아쉬운 패배"); stepEl.textContent = winSeat < 0 ? "무승부로 끝났습니다." : (meWon ? "축하합니다! 인장 2개를 획득했습니다!" : "상대가 먼저 인장 2개를 모았습니다."); }, 4150));
+            timers.push(setTimeout(() => { if (!done) close(); }, 4950));
+          }
+        } catch (_) {}
+      }
       showSettle(v);
     } else {
       document.getElementById("roundOverlay").classList.remove("show");

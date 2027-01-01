@@ -2411,7 +2411,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"century-spice-road","nameKo":"센추리: 향신료의 길","nameEn":"Century: Spice Road","version":"2.3.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":14,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"century-spice-road","nameKo":"센추리: 향신료의 길","nameEn":"Century: Spice Road","version":"2.3.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":15,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
 <style>/* Player-inclusive HUD audit repair */
 .g-century-spice-road .csr-opps{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;overflow:visible!important}.g-century-spice-road .csr-opps .csr-opp,.g-century-spice-road .csr-opps.csr-many .csr-opp{min-width:0!important;width:auto!important;max-width:none!important;flex:none!important;padding:3px 4px!important;gap:4px!important}.g-century-spice-road .csr-opp-stand{flex:0 0 34px!important;width:34px!important;height:42px!important}.g-century-spice-road .csr-opp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.g-century-spice-road .csr-opp-stat{font-size:9px!important}.g-century-spice-road .csr-opps.csr-many{grid-template-columns:repeat(3,minmax(0,1fr))!important}.g-century-spice-road .csr-opps:not(.csr-many){grid-template-columns:repeat(auto-fit,minmax(90px,1fr))!important}@media(min-width:720px){.g-century-spice-road .csr-opps.csr-many{display:flex!important}.g-century-spice-road .csr-opps .csr-opp,.g-century-spice-road .csr-opps.csr-many .csr-opp{flex:1 1 0!important}}
 </style>
@@ -5238,6 +5238,10 @@ function burstSparks(x, y, color = '#ffe27a', count = 14) {
     scheduleBot();
   }
 
+  let csrFinaleTimers = [];
+  let csrFinaleKey = null;
+  let csrFinaleDone = false;
+  function csrClearFinale() { csrFinaleTimers.forEach(t => clearTimeout(t)); csrFinaleTimers = []; }
   function showResultBoard() {
     if (state.phase !== 'game_over') return;
     modalLayer.querySelectorAll('.csr-res-bg').forEach(n => n.remove());
@@ -5246,6 +5250,44 @@ function burstSparks(x, y, color = '#ffe27a', count = 14) {
       gold: p.gold || 0, silver: p.silver || 0,
       ...playerScore(p)
     })).sort((a, b) => (b.total !== a.total ? b.total - a.total : b.seat - a.seat));
+    const key = (__caseContext?.matchId || 'local') + ':' + ranked.map(r => `${r.seat}=${r.total}`).join(',');
+    if (__caseContext?.mode !== 'auto' && csrFinaleKey !== key && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      csrFinaleKey = key;
+      const old = document.getElementById('csrFinaleOverlay'); if (old) old.remove();
+      const ov = document.createElement('div');
+      ov.id = 'csrFinaleOverlay';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(16,10,6,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      ov.innerHTML = `<div style="width:min(94vw,430px);max-height:86dvh;overflow:auto;border-radius:16px;padding:16px;color:#fff2d6;background:radial-gradient(circle at 50% -15%,rgba(240,185,84,0.26),transparent 55%),linear-gradient(180deg,#3b2213,#170d07);border:2px solid #e0ad52;box-shadow:0 22px 58px rgba(0,0,0,0.88);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <span id="csrFBadge" style="font-size:11px;font-weight:800;color:#ffe5a2;background:rgba(224,173,82,0.2);border:1px solid rgba(224,173,82,0.5);border-radius:99px;padding:3px 9px;">향신료 최종 정산</span>
+          <button type="button" id="csrFSkip" style="font-size:11px;font-weight:800;color:#fff2d6;background:rgba(255,255,255,0.14);border:1px solid rgba(255,224,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+        </div>
+        <h3 style="margin:0;text-align:center;font-size:18px;color:#ffe49c;">센추리 최종 결산</h3>
+        <div id="csrFStep" style="text-align:center;font-size:12px;font-weight:800;color:#f5d59c;margin:6px 0 10px;">획득한 점수 카드 합계를 공개합니다…</div>
+        <div id="csrFList" style="display:grid;gap:6px;"></div>
+      </div>`;
+      document.body.appendChild(ov);
+      const listEl = ov.querySelector('#csrFList'), stepEl = ov.querySelector('#csrFStep'), badgeEl = ov.querySelector('#csrFBadge');
+      const close = () => { csrClearFinale(); csrFinaleDone = true; ov.remove(); showResultBoard(); };
+      ov.querySelector('#csrFSkip').onclick = close;
+      const paint = (stage) => {
+        const rows = ranked.slice().map(r => ({
+          ...r,
+          cur: stage === 0 ? r.cardPts : stage === 1 ? (r.cardPts + r.coinPts) : r.total
+        })).sort((a, b) => b.cur - a.cur || a.seat - b.seat);
+        listEl.innerHTML = rows.map((r, i) => `<div style="padding:7px 10px;border-radius:10px;background:${stage >= 2 && i === 0 ? 'linear-gradient(90deg,rgba(255,204,76,0.28),rgba(255,204,76,0.08))' : 'rgba(255,255,255,0.06)'};border:1px solid ${stage >= 2 && i === 0 ? '#ffd569' : 'rgba(224,173,82,0.25)'};display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:800;">
+          <div><span>${r.name}${r.seat === meSeat ? ' (나)' : ''}</span><div style="font-size:10.5px;font-weight:700;color:#e8d3ae;">카드 ${r.cardPts}${stage >= 1 ? ` · 금/은 ${r.coinPts}` : ''}${stage >= 2 ? ` · 큐브 ${r.cubePts}` : ''}</div></div>
+          <span style="color:#ffe49c;font-size:15px;">${r.cur}점</span>
+        </div>`).join('');
+      };
+      csrClearFinale(); csrFinaleDone = false; paint(0);
+      csrFinaleTimers.push(setTimeout(() => { if (!csrFinaleDone) { paint(1); stepEl.textContent = '금화·은화 보너스를 합산합니다…'; } }, 1400));
+      csrFinaleTimers.push(setTimeout(() => { if (!csrFinaleDone) { paint(2); stepEl.textContent = '남은 향신료 점수를 모두 더했습니다!'; } }, 2800));
+      csrFinaleTimers.push(setTimeout(() => { if (!csrFinaleDone) { badgeEl.textContent = '발표 직전'; stepEl.textContent = '가장 부유한 대상인은…'; } }, 3950));
+      csrFinaleTimers.push(setTimeout(() => { if (!csrFinaleDone) close(); }, 5050));
+      return;
+    }
+    csrFinaleKey = key;
     const winner = ranked[0];
     const meRow = ranked.find(r => r.seat === meSeat) || ranked[0];
     const cmp = winner.seat === meSeat ? (ranked[1] || winner) : winner;

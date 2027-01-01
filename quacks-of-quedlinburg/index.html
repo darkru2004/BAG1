@@ -1087,7 +1087,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"quacks-of-quedlinburg","nameKo":"돌팔이 약장수들","nameEn":"The Quacks of Quedlinburg","version":"1.0.1","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"uiRevision":8,"cover":"assets/cover.png","spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"quacks-of-quedlinburg","nameKo":"돌팔이 약장수들","nameEn":"The Quacks of Quedlinburg","version":"1.0.1","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"uiRevision":9,"cover":"assets/cover.png","spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
   <div class="bot-bubble" id="botBubble" aria-live="polite"><span class="bb-name" id="bbName"></span><span class="bb-text" id="bbText"></span></div>
@@ -5496,6 +5496,49 @@ function baManaged() { return !__caseLocalUi && !!__caseContext; }
         if (v.phase === 'finished') {
           if (!__caseEndShown) {
             __caseEndShown = true;
+            try {
+              const qkKey = (context?.matchId || 'local') + ':' + (v.players || []).map(p => `${p.seat}=${p.vp}`).join(',');
+              if (context?.mode !== 'auto' && window.__qkFinaleKey !== qkKey && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+                window.__qkFinaleKey = qkKey;
+                const old = document.getElementById('qkFinaleOverlay'); if (old) old.remove();
+                const sorted = (v.players || []).slice().sort((a, b) => (b.vp || 0) - (a.vp || 0) || (b.rubies || 0) - (a.rubies || 0) || a.seat - b.seat);
+                const ov = document.createElement('div');
+                ov.id = 'qkFinaleOverlay';
+                ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(14,10,16,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
+                ov.innerHTML = `<div style="width:min(94vw,430px);max-height:86dvh;overflow:auto;border-radius:16px;padding:16px;color:#fff2dc;background:radial-gradient(circle at 50% -15%,rgba(195,125,245,0.22),transparent 55%),linear-gradient(180deg,#2c1a33,#130b17);border:2px solid #d9a554;box-shadow:0 22px 58px rgba(0,0,0,0.88);">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                    <span id="qkFBadge" style="font-size:11px;font-weight:800;color:#ffe4a0;background:rgba(217,165,84,0.18);border:1px solid rgba(217,165,84,0.5);border-radius:99px;padding:3px 9px;">9라운드 최종 결산</span>
+                    <button type="button" id="qkFSkip" style="font-size:11px;font-weight:800;color:#fff2dc;background:rgba(255,255,255,0.14);border:1px solid rgba(255,224,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+                  </div>
+                  <h3 style="margin:0;text-align:center;font-size:18px;color:#ffe49c;">돌팔이 약장수들 최종 발표</h3>
+                  <div id="qkFStep" style="text-align:center;font-size:12px;font-weight:800;color:#e8c9ff;margin:6px 0 10px;">가마솥 점수를 집계해 하위 순위부터 공개합니다…</div>
+                  <div id="qkFList" style="display:grid;gap:6px;"></div>
+                </div>`;
+                document.body.appendChild(ov);
+                const listEl = ov.querySelector('#qkFList'), stepEl = ov.querySelector('#qkFStep'), badgeEl = ov.querySelector('#qkFBadge');
+                const timers = []; let done = false;
+                const close = () => { done = true; timers.forEach(clearTimeout); ov.remove(); };
+                ov.querySelector('#qkFSkip').onclick = close;
+                const rev = sorted.slice().reverse();
+                const topVp = sorted[0]?.vp || 0;
+                const gap = rev.length > 1 ? Math.min(760, Math.floor(2500 / rev.length)) : 600;
+                rev.forEach((p, idx) => {
+                  const isWin = (p.vp || 0) === topVp;
+                  const delay = idx === rev.length - 1 ? 4050 : (850 + idx * gap);
+                  timers.push(setTimeout(() => {
+                    if (done) return;
+                    const row = document.createElement('div');
+                    row.style.cssText = `padding:7px 10px;border-radius:10px;background:${isWin ? 'linear-gradient(90deg,rgba(255,204,76,0.28),rgba(255,204,76,0.08))' : 'rgba(255,255,255,0.07)'};border:1px solid ${isWin ? '#ffd569' : 'rgba(217,165,84,0.28)'};display:flex;justify-content:space-between;font-weight:800;font-size:13px;`;
+                    row.innerHTML = `<span>${p.name || ('P' + (p.seat + 1))}</span><span style="color:#ffe49c;">${p.vp || 0} VP <small style="opacity:.8;">(루비 ${p.rubies || 0})</small></span>`;
+                    listEl.prepend(row);
+                    stepEl.textContent = isWin ? `최고의 명약 완성: ${p.name || ''}!` : `${p.name || ''}: ${p.vp || 0} VP`;
+                    if (isWin) badgeEl.textContent = '우승 확정!';
+                  }, delay));
+                });
+                timers.push(setTimeout(() => { if (!done) { badgeEl.textContent = '발표 직전'; stepEl.textContent = '최고의 약장수는…'; } }, 3350));
+                timers.push(setTimeout(() => { if (!done) close(); }, 5050));
+              }
+            } catch (_) {}
             onMatchFinished();
           } else {
             const btnReplay = $('btnReplay'), btnExit = $('btnExitResult');

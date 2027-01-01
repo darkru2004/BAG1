@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>스플렌더 풀확장 — BAS2 CASE</title>
-<script type="application/json" id="ba-case-manifest">{"id":"splendor-full","nameKo":"스플렌더 풀확장","nameEn":"Splendor Full Expansion","version":"1.0.0","caseVersion":"0.1.1","uiRevision":27,"entry":"index.html","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"splendor-full","nameKo":"스플렌더 풀확장","nameEn":"Splendor Full Expansion","version":"1.0.0","caseVersion":"0.1.1","uiRevision":28,"entry":"index.html","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -6915,7 +6915,51 @@ const ui = {
       const winners = sortedR.filter(r => r.rank === 1);
       const wNames = winners.map(w => context.players[w.seat]?.profile?.name || context.players[w.seat]?.character?.name || `P${w.seat + 1}`).join(', ');
       const topScore = winners[0]?.score ?? 0;
-      tb.textContent = winners.length > 1 ? `🏆 공동 우승: ${wNames} (${topScore}점)` : `🏆 우승: ${wNames} (${topScore}점)`;
+      tb.textContent = winners.length > 1 ? `공동 우승: ${wNames} (${topScore}점)` : `우승: ${wNames} (${topScore}점)`;
+      try {
+        const spKey = (context.matchId || 'local') + ':' + sortedR.map(r => `${r.seat}=${r.score}`).join(',');
+        if (context.mode !== 'auto' && window.__spFinaleKey !== spKey && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+          window.__spFinaleKey = spKey;
+          const old = document.getElementById('spFinaleOverlay'); if (old) old.remove();
+          const isDraw = winners.length > 1;
+          const ov = document.createElement('div');
+          ov.id = 'spFinaleOverlay';
+          ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(12,10,16,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
+          ov.innerHTML = `<div style="width:min(94vw,430px);max-height:86dvh;overflow:auto;border-radius:16px;padding:16px;color:#fff2dc;background:radial-gradient(circle at 50% -15%,rgba(120,210,255,0.2),transparent 55%),linear-gradient(180deg,#1c2130,#0d1018);border:2px solid #e3b85e;box-shadow:0 22px 58px rgba(0,0,0,0.88);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <span id="spFBadge" style="font-size:11px;font-weight:800;color:#ffe4a0;background:rgba(227,184,94,0.18);border:1px solid rgba(227,184,94,0.5);border-radius:99px;padding:3px 9px;">최종 라운드 결산</span>
+              <button type="button" id="spFSkip" style="font-size:11px;font-weight:800;color:#fff2dc;background:rgba(255,255,255,0.14);border:1px solid rgba(255,224,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+            </div>
+            <h3 style="margin:0;text-align:center;font-size:18px;color:#ffe49c;">스플렌더 명성 발표</h3>
+            <div id="spFStep" style="text-align:center;font-size:12px;font-weight:800;color:#d6e9ff;margin:6px 0 10px;">보석·귀족·확장 보너스 명성을 공개합니다…</div>
+            <div id="spFList" style="display:grid;gap:6px;"></div>
+          </div>`;
+          document.body.appendChild(ov);
+          const listEl = ov.querySelector('#spFList'), stepEl = ov.querySelector('#spFStep'), badgeEl = ov.querySelector('#spFBadge');
+          const timers = []; let done = false;
+          const close = () => { done = true; timers.forEach(clearTimeout); ov.remove(); };
+          ov.querySelector('#spFSkip').onclick = close;
+          const rev = sortedR.slice().reverse();
+          const gap = rev.length > 1 ? Math.min(760, Math.floor(2500 / rev.length)) : 600;
+          rev.forEach((r, idx) => {
+            const isWin = r.rank === 1;
+            const nm = context.players[r.seat]?.profile?.name || context.players[r.seat]?.character?.name || `P${r.seat + 1}`;
+            const cards = s.players?.[r.seat]?.cards?.length ?? '-';
+            const delay = idx === rev.length - 1 ? 4050 : (850 + idx * gap);
+            timers.push(setTimeout(() => {
+              if (done) return;
+              const row = document.createElement('div');
+              row.style.cssText = `padding:7px 10px;border-radius:10px;background:${isWin ? 'linear-gradient(90deg,rgba(255,204,76,0.28),rgba(255,204,76,0.08))' : 'rgba(255,255,255,0.07)'};border:1px solid ${isWin ? '#ffd569' : 'rgba(227,184,94,0.28)'};display:flex;justify-content:space-between;font-weight:800;font-size:13px;`;
+              row.innerHTML = `<span>${r.rank}위 · ${nm}</span><span style="color:#ffe49c;">${r.score ?? 0}점 <small style="opacity:.8;">(카드 ${cards}장)</small></span>`;
+              listEl.prepend(row);
+              stepEl.textContent = isWin ? (isDraw ? '공동 우승이 확정되었습니다!' : `최고의 보석상: ${nm}!`) : `${r.rank}위 공개: ${nm}`;
+              if (isWin) badgeEl.textContent = isDraw ? '공동 우승' : '우승 확정!';
+            }, delay));
+          });
+          timers.push(setTimeout(() => { if (!done) { badgeEl.textContent = '발표 직전'; stepEl.textContent = isDraw ? '카드 수 동점 판정 중…' : '르네상스 최고 명성의 주인은…'; } }, 3350));
+          timers.push(setTimeout(() => { if (!done) close(); }, 5050));
+        }
+      } catch (_) {}
     } else if (isMyTurn) {
       const pTxt = s.phase === 'act' ? '내 차례: 행동 선택'
         : s.phase === 'discard' ? '보석 10개 초과: 반납 선택'

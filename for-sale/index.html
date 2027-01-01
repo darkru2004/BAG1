@@ -3627,7 +3627,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"for-sale","nameKo":"포 세일","nameEn":"For Sale","version":"1.1.1","players":{"min":3,"max":6},"leaguePlayers":[3,4,5,6],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":14,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[3,4,5,6],"bgm":"assets/bgm.m4a"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"for-sale","nameKo":"포 세일","nameEn":"For Sale","version":"1.1.1","players":{"min":3,"max":6},"leaguePlayers":[3,4,5,6],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":15,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[3,4,5,6],"bgm":"assets/bgm.m4a"}</script>
 <style>/* Player-inclusive HUD audit repair */
 .rivals-strip .rival-card{min-width:0!important}.rivals-strip .rival-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rivals-strip .rival-meta{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
@@ -5600,9 +5600,54 @@ function playSfx(type) {
       }
     }
 
+    let fsFinaleTimers = [];
+    let fsFinaleKey = null;
+    function fsClearFinale() { fsFinaleTimers.forEach(t => clearTimeout(t)); fsFinaleTimers = []; }
     function showResultModal() {
+      const d = state.result.details || [];
+      const fKey = (__caseContext?.matchId || 'local') + ':' + d.map(x => `${x.seat}=${x.score}`).join(',');
+      if (__caseContext?.mode !== 'auto' && fsFinaleKey !== fKey && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+        fsFinaleKey = fKey;
+        const old = document.getElementById('fsFinaleOverlay'); if (old) old.remove();
+        const isAdv = state.mode === 'advisors';
+        const ov = document.createElement('div');
+        ov.id = 'fsFinaleOverlay';
+        ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(12,10,8,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
+        ov.innerHTML = `<div style="width:min(94vw,430px);max-height:86dvh;overflow:auto;border-radius:16px;padding:16px;color:#fff2d6;background:radial-gradient(circle at 50% -15%,rgba(235,195,95,0.24),transparent 55%),linear-gradient(180deg,#2c2214,#130e08);border:2px solid #d9ad54;box-shadow:0 22px 58px rgba(0,0,0,0.88);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <span id="fsFBadge" style="font-size:11px;font-weight:800;color:#ffe49e;background:rgba(217,173,84,0.18);border:1px solid rgba(217,173,84,0.5);border-radius:99px;padding:3px 9px;">부동산 최종 결산</span>
+            <button type="button" id="fsFSkip" style="font-size:11px;font-weight:800;color:#fff2d6;background:rgba(255,255,255,0.14);border:1px solid rgba(255,224,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+          </div>
+          <h3 style="margin:0;text-align:center;font-size:18px;color:#ffe49c;">포 세일 최종 자산 공개</h3>
+          <div id="fsFStep" style="text-align:center;font-size:12px;font-weight:800;color:#f3d89b;margin:6px 0 10px;min-height:18px;">매각 수표 합계를 확인합니다…</div>
+          <div id="fsFList" style="display:grid;gap:6px;"></div>
+        </div>`;
+        document.body.appendChild(ov);
+        const listEl = ov.querySelector('#fsFList'), stepEl = ov.querySelector('#fsFStep'), badgeEl = ov.querySelector('#fsFBadge');
+        let done = false;
+        const close = () => { fsClearFinale(); done = true; ov.remove(); showResultModal(); };
+        ov.querySelector('#fsFSkip').onclick = close;
+        const paint = (stage) => {
+          const rows = d.slice().map(x => ({
+            ...x,
+            cur: stage === 0 ? x.checkSum : stage === 1 ? (x.checkSum + x.coins) : x.score
+          })).sort((a, b) => b.cur - a.cur || a.seat - b.seat);
+          listEl.innerHTML = rows.map((x, i) => `<div style="padding:7px 9px;border-radius:10px;background:${stage >= 2 && x.rank === 1 ? 'linear-gradient(90deg,rgba(255,204,76,0.28),rgba(255,204,76,0.08))' : 'rgba(255,255,255,0.06)'};border:1px solid ${stage >= 2 && x.rank === 1 ? '#ffd569' : 'rgba(217,173,84,0.24)'};display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:800;">
+            <span>${stage >= 2 ? `${x.rank}위 · ` : ''}${ROSTER[x.seat]?.name || ('P' + (x.seat + 1))}</span>
+            <span style="color:#ffe49c;">&#36;${x.cur}k</span>
+          </div>`).join('');
+        };
+        fsClearFinale(); paint(0); try { playSfx('coin'); } catch (_) {}
+        fsFinaleTimers.push(setTimeout(() => { if (done) return; paint(1); stepEl.textContent = isAdv ? '보유 현금을 합산합니다…' : '보유 현금을 더해 최종 순위를 가립니다…'; try { playSfx('coin'); } catch (_) {} }, 1450));
+        if (isAdv) {
+          fsFinaleTimers.push(setTimeout(() => { if (done) return; paint(2); stepEl.textContent = '조언자 보너스를 반영합니다!'; try { playSfx('coin'); } catch (_) {} }, 2750));
+        }
+        fsFinaleTimers.push(setTimeout(() => { if (done) return; badgeEl.textContent = '발표 직전'; stepEl.textContent = '최고의 부동산 거물은…'; }, 3850));
+        fsFinaleTimers.push(setTimeout(() => { if (!done) close(); }, 5000));
+        return;
+      }
+      fsFinaleKey = fKey;
       playSfx('win');
-      const d = state.result.details;
       const top = d.filter(x => x.rank === 1).map(x => ROSTER[x.seat].name).join(' · ');
       $('resultWinnerText').textContent = `우승: ${top} ($${d[0].score}k)`;
       const isAdv = state.mode === 'advisors';
