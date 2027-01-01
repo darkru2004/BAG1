@@ -3038,9 +3038,19 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"7-wonders-duel","nameKo":"세븐 원더스 듀얼","nameEn":"7 Wonders Duel","title":"7 Wonders Duel","titleKo":"세븐 원더스 듀얼","version":"1.0.2","uiRevision":7,"entry":"index.html","supportedPlayers":[2],"leaguePlayers":[2],"players":{"min":2,"max":2},"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3","caseVersion":"0.1.1"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"7-wonders-duel","nameKo":"세븐 원더스 듀얼","nameEn":"7 Wonders Duel","title":"7 Wonders Duel","titleKo":"세븐 원더스 듀얼","version":"1.0.2","uiRevision":8,"entry":"index.html","supportedPlayers":[2],"leaguePlayers":[2],"players":{"min":2,"max":2},"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3","caseVersion":"0.1.1"}</script>
 <style>/* Player-inclusive HUD audit repair */
 .duel-profile-row{display:flex;gap:4px;align-items:stretch;min-width:0;width:100%;flex-shrink:0}.duel-profile-row .profile-card{flex:1 1 0;min-width:0;max-width:none!important}.duel-profile-row .profile-info{min-width:0}.duel-profile-row .profile-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#app[data-layout="tablet-l"] .duel-profile-row{flex-direction:column}
+/* === V2.21 7 WONDERS DUEL FINAL RESULT SEQUENCE === */
+.wd-finale-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.wd-finale-badge { font-size:11px; font-weight:800; color:#ffe6a1; background:rgba(230,180,76,0.18); border:1px solid rgba(230,180,76,0.5); border-radius:99px; padding:3px 9px; }
+.wd-finale-skip { font-size:11px; font-weight:800; color:#f5e9ce; background:rgba(255,255,255,0.12); border:1px solid rgba(230,180,76,0.45); border-radius:8px; padding:4px 9px; cursor:pointer; }
+.wd-finale-skip[hidden] { display:none !important; }
+.wd-finale-step { text-align:center; font-size:12px; font-weight:800; color:#e6cc93; min-height:18px; margin:4px 0 6px; }
+.wd-finale-step.pulse { animation: wdFinalePulse 0.55s ease-in-out infinite alternate; }
+@keyframes wdFinalePulse { from { opacity:0.6; transform:scale(0.98); } to { opacity:1; transform:scale(1.03); } }
+.wd-finale-row-hidden { opacity:0.15; }
+.wd-finale-row-shown { opacity:1; transition:opacity 0.35s ease; }
 </style>
 </head>
 <body>
@@ -12076,12 +12086,39 @@ function playSfx(kind) {
     });
   }
 
+  let wdFinaleTimers = [];
+  let wdFinaleDone = false;
+  function clearWdFinaleTimers() {
+    wdFinaleTimers.forEach(t => clearTimeout(t));
+    wdFinaleTimers = [];
+  }
+  function wdFinaleTone(freqs, dur = 0.16, vol = 0.08, gap = 90, type = 'triangle') {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!window.__wdFinaleAc) window.__wdFinaleAc = new AC();
+      const ac = window.__wdFinaleAc;
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      freqs.forEach((f, i) => {
+        const t0 = ac.currentTime + (i * gap) / 1000;
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t0);
+        g.gain.setValueAtTime(0.001, t0);
+        g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t0); o.stop(t0 + dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
   function showEndModal() {
-    const v=uiView(),r=v.result;
-    const sc0=v.game.scores[0]||{},sc1=v.game.scores[1]||{};
-    const reasonKo = { military:'군사 제패 승리', science:'과학 제패 승리', civilian:'문명 점수 정산' }[r.reason] || r.reason;
+    const v = uiView(), r = v.result;
+    const sc0 = v.game.scores[0] || {}, sc1 = v.game.scores[1] || {};
+    const reasonKo = { military: '군사 제패 승리', science: '과학 제패 승리', civilian: '문명 점수 정산' }[r.reason] || r.reason;
+    const isInstant = r.reason === 'military' || r.reason === 'science';
     const outcomeTxt = r.winner === 0 ? 'VICTORY · 승리' : (r.winner === 1 ? 'DEFEAT · 패배' : 'DRAW · 무승부');
-    const accent = r.winner === 0 ? '#e6b44c' : (r.winner === 1 ? '#d94a44' : '#c7b89c');
+    const accent = r.winner === 0 ? '#e6b44c' : (r.winner === 1 ? '#d94a44' : '#7dd3c2');
     const aiP = resolveAiPortrait(r.winner === 1 ? 'happy' : (r.winner === 0 ? 'defeated' : 'neutral'));
     const rows = [
       ['건물 (시민·길드 등)', sc0.buildings ?? sc0.cards ?? sc0.blue ?? '-', sc1.buildings ?? sc1.cards ?? sc1.blue ?? '-'],
@@ -12091,48 +12128,131 @@ function playSfx(kind) {
       ['보유 코인(÷3)', sc0.coins ?? sc0.treasury ?? '-', sc1.coins ?? sc1.treasury ?? '-'],
     ];
     const hasAnySub = rows.some(x => x[1] !== '-' || x[2] !== '-');
-    const tableHtml = hasAnySub
-      ? `<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:4px;color:#f2e8cf;">
-          <tr style="border-bottom:1px solid rgba(199,154,82,0.35);color:#c79a52;">
-            <th style="text-align:left;padding:4px 6px;">항목</th>
-            <th style="text-align:center;padding:4px 6px;">${humanProfileData.name || '나'}</th>
-            <th style="text-align:center;padding:4px 6px;">${aiProfileData.name || 'AI'}</th>
-          </tr>
-          ${rows.map(([k, v0, v1]) => `<tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
-            <td style="padding:4px 6px;opacity:0.88;">${k}</td>
-            <td style="text-align:center;padding:4px 6px;font-weight:700;">${v0}</td>
-            <td style="text-align:center;padding:4px 6px;font-weight:700;">${v1}</td>
-          </tr>`).join('')}
-          <tr style="color:${accent};font-size:14px;font-weight:900;">
-            <td style="padding:6px 6px 2px;">총점</td>
-            <td style="text-align:center;padding:6px 6px 2px;">${sc0.total ?? 0}</td>
-            <td style="text-align:center;padding:6px 6px 2px;">${sc1.total ?? 0}</td>
-          </tr>
-        </table>`
-      : `<div style="text-align:center;font-size:18px;font-weight:900;color:${accent};padding:8px 0;">
-          ${humanProfileData.name || '나'} ${sc0.total ?? 0}점 vs ${aiProfileData.name || 'AI'} ${sc1.total ?? 0}점
-        </div>`;
+    const esc = s => String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
 
     openModal(b => {
       b.innerHTML = `
-        <div style="text-align:center;padding:6px 0 4px;border-bottom:1px solid rgba(199,154,82,0.45);">
-          <div style="font-size:19px;font-weight:900;color:${accent};letter-spacing:0.06em;text-shadow:0 2px 10px rgba(0,0,0,0.9);">${outcomeTxt}</div>
-          <div style="font-size:12px;color:rgba(242,232,207,0.82);margin-top:2px;">${reasonKo}</div>
+        <div class="wd-finale-head">
+          <span class="wd-finale-badge" id="wdFinaleBadge">${isInstant ? '제패 판정 중' : '문명 결산 중'}</span>
+          <button type="button" class="wd-finale-skip" id="wdFinaleSkip">결과 바로 보기</button>
         </div>
-        ${aiP ? `<div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:6px 0;">
-          <div class="portrait-frame" style="width:46px;height:62px;"><img src=${JSON.stringify(aiP)} alt=""></div>
-          <div style="font-size:12px;color:#f2e8cf;"><b>${aiProfileData.name || 'AI'}</b> (Lv.${aiProfileData.skill ?? 5})<br><span style="color:#c79a52;font-size:11px;">${duelDialogue(1,r.winner===1?'win':r.winner===0?'lose':'draw')}</span></div>
-        </div>` : ''}
-        <div style="background:rgba(10,12,16,0.72);border:1px solid rgba(199,154,82,0.34);border-radius:6px;padding:6px 8px;">${tableHtml}</div>
+        <div style="text-align:center;padding:4px 0 4px;border-bottom:1px solid rgba(199,154,82,0.45);">
+          <div id="wdFinaleTitle" style="font-size:19px;font-weight:900;color:${accent};letter-spacing:0.06em;text-shadow:0 2px 10px rgba(0,0,0,0.9);">${isInstant ? `${reasonKo}!` : '시대 III 종료 · 최종 결산'}</div>
+          <div id="wdFinaleSub" style="font-size:12px;color:rgba(242,232,207,0.82);margin-top:2px;">${reasonKo}</div>
+        </div>
+        <div class="wd-finale-step" id="wdFinaleStep">${isInstant ? '결정적 승부가 갈렸습니다…' : '항목별 문명 점수를 합산합니다…'}</div>
+        <div id="wdFinaleAi" hidden>
+          ${aiP ? `<div style="display:flex;align-items:center;justify-content:center;gap:10px;padding:6px 0;">
+            <div class="portrait-frame" style="width:48px;height:64px;border-radius:6px;overflow:hidden;"><img src=${JSON.stringify(aiP)} alt="" style="width:100%;height:100%;object-fit:contain;object-position:center bottom;"></div>
+            <div style="font-size:12px;color:#f2e8cf;"><b>${esc(aiProfileData.name || 'AI')}</b> (Lv.${aiProfileData.skill ?? 5})<br><span style="color:#c79a52;font-size:11px;">${esc(duelDialogue(1, r.winner === 1 ? 'win' : r.winner === 0 ? 'lose' : 'draw'))}</span></div>
+          </div>` : ''}
+        </div>
+        <div id="wdFinaleTableWrap" style="background:rgba(10,12,16,0.72);border:1px solid rgba(199,154,82,0.34);border-radius:6px;padding:6px 8px;">
+          ${hasAnySub
+            ? `<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:2px;color:#f2e8cf;">
+                <tr style="border-bottom:1px solid rgba(199,154,82,0.35);color:#c79a52;">
+                  <th style="text-align:left;padding:4px 6px;">항목</th>
+                  <th style="text-align:center;padding:4px 6px;">${esc(humanProfileData.name || '나')}</th>
+                  <th style="text-align:center;padding:4px 6px;">${esc(aiProfileData.name || 'AI')}</th>
+                </tr>
+                ${rows.map(([k, v0, v1], idx) => `<tr class="wd-f-row wd-finale-row-hidden" data-idx="${idx}" style="border-bottom:1px solid rgba(255,255,255,0.06);">
+                  <td style="padding:4px 6px;opacity:0.88;">${k}</td>
+                  <td style="text-align:center;padding:4px 6px;font-weight:700;">${v0}</td>
+                  <td style="text-align:center;padding:4px 6px;font-weight:700;">${v1}</td>
+                </tr>`).join('')}
+                <tr id="wdFinaleTotal" class="wd-finale-row-hidden" style="color:${accent};font-size:14px;font-weight:900;">
+                  <td style="padding:6px 6px 2px;">총점</td>
+                  <td style="text-align:center;padding:6px 6px 2px;">${sc0.total ?? 0}</td>
+                  <td style="text-align:center;padding:6px 6px 2px;">${sc1.total ?? 0}</td>
+                </tr>
+              </table>`
+            : `<div id="wdFinaleTotal" class="wd-finale-row-hidden" style="text-align:center;font-size:18px;font-weight:900;color:${accent};padding:8px 0;">
+                ${esc(humanProfileData.name || '나')} ${sc0.total ?? 0}점 vs ${esc(aiProfileData.name || 'AI')} ${sc1.total ?? 0}점
+              </div>`}
+        </div>
       `;
       const row = document.createElement('div');
-      row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;';
+      row.id = 'wdFinaleActions';
+      row.hidden = true;
+      row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;';
       const again = document.createElement('button'); again.className = 'choice-btn'; again.style.textAlign = 'center';
-      again.textContent = '다시 결투하기'; again.hidden = !!currentMatchId && (!rematchAllowed || netMode); again.onclick = () => { if(!currentMatchId)startNewGame();else if(resultAck)sendParentMsg('REMATCH',{matchId:currentMatchId,gameId:'7-wonders-duel'}); };
+      again.textContent = '다시 결투하기'; again.hidden = !!currentMatchId && (!rematchAllowed || netMode);
+      again.onclick = () => { if (!currentMatchId) startNewGame(); else if (resultAck) sendParentMsg('REMATCH', { matchId: currentMatchId, gameId: '7-wonders-duel' }); };
       const cls = document.createElement('button'); cls.className = 'choice-btn'; cls.style.textAlign = 'center';
       cls.textContent = '보드 확인'; cls.onclick = closeModal;
       row.append(again, cls);
       b.appendChild(row);
+
+      const badgeEl = b.querySelector('#wdFinaleBadge');
+      const skipBtn = b.querySelector('#wdFinaleSkip');
+      const titleEl = b.querySelector('#wdFinaleTitle');
+      const stepEl = b.querySelector('#wdFinaleStep');
+      const aiEl = b.querySelector('#wdFinaleAi');
+      const totEl = b.querySelector('#wdFinaleTotal');
+      const fRows = [...b.querySelectorAll('.wd-f-row')];
+
+      function finish(withFx) {
+        clearWdFinaleTimers();
+        wdFinaleDone = true;
+        if (skipBtn) skipBtn.hidden = true;
+        if (badgeEl) badgeEl.textContent = r.winner === 0 ? '최종 승리!' : (r.winner === 1 ? '경기 종료' : '무승부');
+        if (titleEl) titleEl.textContent = outcomeTxt;
+        if (stepEl) {
+          stepEl.classList.remove('pulse');
+          stepEl.textContent = r.winner === 0 ? '위대한 문명을 완성했습니다!' : (r.winner === 1 ? '다음 결투에서 패권을 되찾으세요.' : '호각지세의 명승부였습니다!');
+        }
+        fRows.forEach(tr => { tr.classList.remove('wd-finale-row-hidden'); tr.classList.add('wd-finale-row-shown'); });
+        if (totEl) { totEl.classList.remove('wd-finale-row-hidden'); totEl.classList.add('wd-finale-row-shown'); }
+        if (aiEl) aiEl.hidden = false;
+        row.hidden = false;
+        row.style.display = 'grid';
+        if (withFx) {
+          if (r.winner === 0) wdFinaleTone([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.24, 0.09, 85, 'triangle');
+          else if (r.winner === 1) wdFinaleTone([330, 293.66, 246.94, 196], 0.24, 0.08, 110, 'triangle');
+          else wdFinaleTone([392, 493.88, 587.33, 523.25], 0.22, 0.08, 95, 'sine');
+        }
+      }
+
+      row.style.display = 'none';
+      if (skipBtn) skipBtn.onclick = () => finish(false);
+      const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) { finish(false); return; }
+
+      clearWdFinaleTimers();
+      wdFinaleDone = false;
+      wdFinaleTone(isInstant ? [220, 330] : [392, 494], 0.14, 0.07, 80, 'triangle');
+
+      if (isInstant) {
+        wdFinaleTimers.push(setTimeout(() => {
+          if (wdFinaleDone) return;
+          fRows.forEach(tr => { tr.classList.remove('wd-finale-row-hidden'); tr.classList.add('wd-finale-row-shown'); });
+          if (stepEl) stepEl.textContent = `${reasonKo} 조건을 돌파했습니다!`;
+          wdFinaleTone([440, 587], 0.18, 0.08, 90, 'sawtooth');
+        }, 1600));
+        wdFinaleTimers.push(setTimeout(() => {
+          if (wdFinaleDone) return;
+          if (stepEl) { stepEl.classList.add('pulse'); stepEl.textContent = '패권 확정 직전…'; }
+          wdFinaleTone([262, 330], 0.2, 0.07, 130, 'triangle');
+        }, 3300));
+        wdFinaleTimers.push(setTimeout(() => { if (!wdFinaleDone) finish(true); }, 4850));
+      } else {
+        fRows.forEach((tr, idx) => {
+          wdFinaleTimers.push(setTimeout(() => {
+            if (wdFinaleDone) return;
+            tr.classList.remove('wd-finale-row-hidden');
+            tr.classList.add('wd-finale-row-shown');
+            if (stepEl) stepEl.textContent = `${rows[idx][0]} 정산 완료`;
+            wdFinaleTone([392 + idx * 55], 0.11, 0.06, 60, 'triangle');
+          }, 700 + idx * 540));
+        });
+        wdFinaleTimers.push(setTimeout(() => {
+          if (wdFinaleDone) return;
+          if (badgeEl) badgeEl.textContent = '최종 발표 직전';
+          if (stepEl) { stepEl.classList.add('pulse'); stepEl.textContent = '최종 총점을 공개합니다…'; }
+          wdFinaleTone([262, 330], 0.2, 0.07, 120, 'triangle');
+        }, 3850));
+        wdFinaleTimers.push(setTimeout(() => { if (!wdFinaleDone) finish(true); }, 5100));
+      }
     });
   }
 

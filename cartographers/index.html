@@ -933,7 +933,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"cartographers","nameKo":"지도제작자들","nameEn":"Cartographers","version":"1.0.2","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":9,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"cartographers","nameKo":"지도제작자들","nameEn":"Cartographers","version":"1.0.2","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":10,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
 <div id="app">
@@ -2881,9 +2881,70 @@ function finishGame() {
   openFinalResults();
 }
 
+let cgFinaleTimers = [];
+let cgFinaleKey = null;
+let cgFinaleDone = false;
+function cgClearFinale() { cgFinaleTimers.forEach(t => clearTimeout(t)); cgFinaleTimers = []; }
 window.openFinalResults = () => {
   if (!state || !state.finished) return;
   const sorted = state.finalSorted || [];
+  const fKey = (__caseContext?.matchId || 'local') + ':' + sorted.map(r => `${r.seat}=${r.score}`).join(',');
+  if (__caseContext?.mode !== 'auto' && cgFinaleKey !== fKey && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    cgFinaleKey = fKey;
+    const old = document.getElementById('cgFinaleOverlay');
+    if (old) old.remove();
+    const seasonNames = ['봄', '여름', '가을', '겨울'];
+    const ov = document.createElement('div');
+    ov.id = 'cgFinaleOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(12,14,18,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
+    ov.innerHTML = `<div style="width:min(94vw,440px);max-height:86dvh;overflow:auto;border-radius:16px;padding:16px;color:#f5ebd4;background:radial-gradient(circle at 50% -15%,rgba(235,198,108,0.22),transparent 55%),linear-gradient(180deg,#262119,#120f0b);border:2px solid #d4af5e;box-shadow:0 22px 58px rgba(0,0,0,0.86);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <span id="cgFBadge" style="font-size:11px;font-weight:800;color:#ffe4a0;background:rgba(212,175,94,0.18);border:1px solid rgba(212,175,94,0.5);border-radius:99px;padding:3px 9px;">4계절 지도 결산</span>
+        <button type="button" id="cgFSkip" style="font-size:11px;font-weight:800;color:#fff1d6;background:rgba(255,255,255,0.14);border:1px solid rgba(255,222,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+      </div>
+      <h3 style="margin:0;text-align:center;font-size:18px;color:#ffe49c;">지도제작자들 최종 결산</h3>
+      <div id="cgFStep" style="text-align:center;font-size:12px;font-weight:800;color:#f2d89b;margin:6px 0 10px;min-height:18px;">봄 계절 점수를 집계합니다…</div>
+      <div id="cgFList" style="display:grid;gap:6px;"></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const listEl = ov.querySelector('#cgFList');
+    const stepEl = ov.querySelector('#cgFStep');
+    const badgeEl = ov.querySelector('#cgFBadge');
+    const close = () => { cgClearFinale(); cgFinaleDone = true; ov.remove(); window.openFinalResults(); };
+    ov.querySelector('#cgFSkip').onclick = close;
+    const paintSeasons = (count) => {
+      const sums = state.players.map(p => {
+        let tot = 0; const parts = [];
+        for (let i = 0; i < count && i < state.seasonLogs.length; i++) {
+          const sc = state.seasonLogs[i].scores[p.seat]?.total ?? 0;
+          tot += sc; parts.push(`${seasonNames[i]} ${sc}`);
+        }
+        return { seat: p.seat, name: p.name, tot, parts };
+      }).sort((a, b) => b.tot - a.tot || a.seat - b.seat);
+      listEl.innerHTML = sums.map((x, idx) => `<div style="padding:7px 9px;border-radius:10px;background:${count >= 4 && idx === 0 ? 'linear-gradient(90deg,rgba(255,204,76,0.28),rgba(255,204,76,0.08))' : 'rgba(255,255,255,0.06)'};border:1px solid ${x.seat === netSeat ? 'rgba(111,245,174,0.55)' : 'rgba(212,175,94,0.25)'};">
+        <div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;"><span>${escHtml(x.name)}${x.seat === netSeat ? ' (나)' : ''}</span><span style="color:#ffe49c;">${x.tot}점</span></div>
+        <div style="font-size:10.5px;color:#dfd0b0;margin-top:2px;">${x.parts.join(' · ') || '집계 대기'}</div>
+      </div>`).join('');
+    };
+    cgClearFinale(); cgFinaleDone = false;
+    paintSeasons(0);
+    for (let i = 0; i < Math.min(4, state.seasonLogs.length); i++) {
+      cgFinaleTimers.push(setTimeout(() => {
+        if (cgFinaleDone) return;
+        paintSeasons(i + 1);
+        stepEl.textContent = `${seasonNames[i]} 결산 반영 완료!`;
+        try { if (typeof playSfx === 'function') playSfx('coin'); } catch (_) {}
+      }, 650 + i * 780));
+    }
+    cgFinaleTimers.push(setTimeout(() => {
+      if (cgFinaleDone) return;
+      badgeEl.textContent = '발표 직전';
+      stepEl.textContent = '왕실 최고 지도제작자는…';
+    }, 4050));
+    cgFinaleTimers.push(setTimeout(() => { if (!cgFinaleDone) close(); }, 5200));
+    return;
+  }
+  cgFinaleKey = fKey;
   const rows = sorted.map((r) => {
     const sCells = state.seasonLogs.map((l) => `<td>${l.scores[r.seat].total}</td>`).join('');
     return `<tr class="${r.seat === netSeat ? 'me' : ''}"><td>${r.rank}위 ${escHtml(r.name)}</td>${sCells}<td><strong>${r.score}</strong></td></tr>`;

@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>파라웨이 (Faraway)</title>
-<script type="application/json" id="ba-case-manifest">{"id":"faraway","nameKo":"파라웨이","nameEn":"Faraway","version":"1.6.2","caseVersion":"0.1.1","uiRevision":12,"entry":"index.html","players":{"min":2,"max":7},"supportedPlayers":[2,3,4,5,6,7],"leaguePlayers":[2,3,4,5,6,7],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"faraway","nameKo":"파라웨이","nameEn":"Faraway","version":"1.6.2","caseVersion":"0.1.1","uiRevision":13,"entry":"index.html","players":{"min":2,"max":7},"supportedPlayers":[2,3,4,5,6,7],"leaguePlayers":[2,3,4,5,6,7],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -5129,6 +5129,59 @@ const ui = {
     if (v.over) {
       shell.classList.add('is-overlay');
       const res = E.result({ paths: v.paths, shrines: v.shrines, players: v.players });
+      try {
+        const fwKey = (context?.matchId || 'local') + ':' + res.ranking.map(r => `${r.seat}=${r.score}`).join(',');
+        if (context?.mode !== 'auto' && window.__fwFinaleKey !== fwKey && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+          window.__fwFinaleKey = fwKey;
+          const old = document.getElementById('fwFinaleOverlay'); if (old) old.remove();
+          const meDet = res.detail?.players?.[mySeat] || res.detail?.players?.[res.ranking[0].seat];
+          const lines = (meDet?.regionLines || []).slice().sort((a, b) => (b.position ?? 0) - (a.position ?? 0));
+          const shrineTotal = (meDet?.sanctuaryLines || []).reduce((acc, s) => acc + (s.points || 0), 0);
+          const ov = document.createElement('div');
+          ov.id = 'fwFinaleOverlay';
+          ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(12,18,22,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
+          ov.innerHTML = `<div style="width:min(94vw,430px);max-height:86dvh;overflow:auto;border-radius:16px;padding:16px;color:#f4f0e4;background:radial-gradient(circle at 50% -15%,rgba(243,213,137,0.22),transparent 55%),linear-gradient(180deg,#1f3138,#0f181c);border:2px solid #e6c675;box-shadow:0 22px 58px rgba(0,0,0,0.88);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <span id="fwFBadge" style="font-size:11px;font-weight:800;color:#f7df99;background:rgba(230,198,117,0.18);border:1px solid rgba(230,198,117,0.5);border-radius:99px;padding:3px 9px;">역순 탐험 정산</span>
+              <button type="button" id="fwFSkip" style="font-size:11px;font-weight:800;color:#fff5dc;background:rgba(255,255,255,0.14);border:1px solid rgba(243,213,137,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+            </div>
+            <h3 style="margin:0;text-align:center;font-size:18px;color:#f7df99;">파라웨이 8 → 1 역순 결산</h3>
+            <div id="fwFStep" style="text-align:center;font-size:12px;font-weight:800;color:#cbe6ec;margin:6px 0 10px;min-height:18px;">오른쪽 카드(8번)부터 거꾸로 뒤집습니다…</div>
+            <div id="fwFSteps" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:8px;"></div>
+            <div id="fwFTot" style="text-align:center;font-size:14px;font-weight:900;color:#ffe69b;min-height:20px;"></div>
+          </div>`;
+          document.body.appendChild(ov);
+          const stepsEl = ov.querySelector('#fwFSteps'), stepEl = ov.querySelector('#fwFStep'), badgeEl = ov.querySelector('#fwFBadge'), totEl = ov.querySelector('#fwFTot');
+          const timers = []; let done = false;
+          const close = () => { done = true; timers.forEach(clearTimeout); ov.remove(); };
+          ov.querySelector('#fwFSkip').onclick = close;
+          let running = 0;
+          lines.forEach((ln, idx) => {
+            timers.push(setTimeout(() => {
+              if (done) return;
+              running += ln.points || 0;
+              const tile = document.createElement('div');
+              tile.style.cssText = 'border-radius:8px;padding:6px 4px;text-align:center;background:rgba(243,213,137,0.16);border:1px solid #e6c675;font-size:11px;font-weight:800;';
+              tile.innerHTML = `${(ln.position ?? (7 - idx)) + 1}번<br><span style="color:#ffe69b;">+${ln.points ?? 0}</span>`;
+              stepsEl.appendChild(tile);
+              stepEl.textContent = `내 탐험지 ${(ln.position ?? (7 - idx)) + 1}번 정산 완료 (+${ln.points ?? 0}점)`;
+              totEl.textContent = `현재 누적: ${running}점`;
+            }, 420 + idx * 320));
+          });
+          timers.push(setTimeout(() => {
+            if (done) return;
+            running += shrineTotal;
+            stepEl.textContent = `성소 보너스 +${shrineTotal}점 합산!`;
+            totEl.textContent = `내 최종 점수: ${running}점`;
+          }, 3250));
+          timers.push(setTimeout(() => {
+            if (done) return;
+            badgeEl.textContent = '발표 직전';
+            stepEl.textContent = '최종 탐험 순위를 공개합니다…';
+          }, 4150));
+          timers.push(setTimeout(() => { if (!done) close(); }, 5200));
+        }
+      } catch (_) {}
       if (uiState.endInspectSeat === undefined) uiState.endInspectSeat = res.ranking[0].seat;
       const box = document.createElement('div');
       box.className = 'end-shell-panel';

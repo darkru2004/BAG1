@@ -1923,9 +1923,24 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"azul","nameKo":"아줄","nameEn":"Azul","version":"1.1.4","s1SourceVersion":"0.3.2","players":{"min":2,"max":4},"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"cover.png","protocolVersion":1,"packaging":"single-html-merged","engines":["sdk/src/board-drag.js","sdk/src/number-motion.js","sdk/core/render-budget.js","sdk/src/fxscenes.js","sdk/src/fx.js"],"notes":"BAS2 postMessage V1 + online multiplayer V1 (host-authoritative). Bot profile PNG enlarged without circular frame.","onlineBots":true,"uiRevision":11,"spine":"spine.png","caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4],"bgm":"bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"azul","nameKo":"아줄","nameEn":"Azul","version":"1.1.4","s1SourceVersion":"0.3.2","players":{"min":2,"max":4},"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"cover.png","protocolVersion":1,"packaging":"single-html-merged","engines":["sdk/src/board-drag.js","sdk/src/number-motion.js","sdk/core/render-budget.js","sdk/src/fxscenes.js","sdk/src/fx.js"],"notes":"BAS2 postMessage V1 + online multiplayer V1 (host-authoritative). Bot profile PNG enlarged without circular frame.","onlineBots":true,"uiRevision":12,"spine":"spine.png","caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4],"bgm":"bgm.mp3"}</script>
 <style>/* Inclusive profile HUD */
 .g-azul .az-profile-roster{display:flex;gap:4px;flex:0 0 auto;margin:0 0 3px;min-width:0}.g-azul .az-roster-player{display:flex;align-items:center;gap:4px;flex:1;min-width:0;padding:2px 4px;border:1px solid #a2874e73;background:#242332;border-radius:5px;color:#ffefd1}.g-azul .az-roster-player.active{border-color:#ffe28a;box-shadow:0 0 6px #ffe28a88}.g-azul .az-roster-avatar{display:grid;place-items:center;width:30px;height:32px;flex:none;overflow:hidden;border-radius:3px}.g-azul .az-roster-avatar .av{width:100%!important;height:100%!important;border-radius:3px!important}.g-azul .az-roster-name{font-size:10px;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* === V2.21 AZUL FINAL RESULT SEQUENCE === */
+.az-finale-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
+.az-finale-badge { font-size:11px; font-weight:800; color:#d8f2ff; background:rgba(70,165,220,0.22); border:1px solid rgba(110,195,245,0.5); border-radius:99px; padding:3px 9px; }
+.az-finale-skip { font-size:11px; font-weight:800; color:#eef7ff; background:rgba(255,255,255,0.14); border:1px solid rgba(180,225,255,0.45); border-radius:8px; padding:4px 9px; cursor:pointer; }
+.az-finale-skip[hidden] { display:none !important; }
+.az-finale-step { text-align:center; font-size:12px; font-weight:800; color:#bfe6ff; min-height:18px; margin:4px 0 8px; }
+.az-finale-step.pulse { animation: azFinalePulse 0.55s ease-in-out infinite alternate; }
+@keyframes azFinalePulse { from { opacity:0.6; transform:scale(0.98); } to { opacity:1; transform:scale(1.03); } }
+.az-finale-spot { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px; border:1.5px solid #ffd46a; background:rgba(255,212,106,0.14); margin:6px 0 10px; text-align:left; }
+.az-finale-spot[hidden] { display:none !important; }
+.az-finale-portrait { width:54px; height:72px; flex:0 0 54px; border-radius:7px; border:2px solid #ffd46a; background:#102030; overflow:hidden; display:flex; align-items:flex-end; justify-content:center; }
+.az-finale-portrait img { width:100%; height:100%; object-fit:contain; object-position:center bottom; display:block; }
+.ba-rank-row.az-reveal-wait { opacity:0.14; transform:translateY(6px); }
+.ba-rank-row { transition:opacity 0.38s ease, transform 0.38s ease, box-shadow 0.38s ease; }
+.ba-result-actions[hidden] { display:none !important; }
 </style>
 </head>
 <body>
@@ -4730,23 +4745,70 @@ return mod;
     }
   }
 
+  let azFinaleTimers = [];
+  let azFinaleDone = false;
+  function clearAzFinaleTimers() { azFinaleTimers.forEach(t => clearTimeout(t)); azFinaleTimers = []; }
+  function azSfx(freqs, dur = 0.14, vol = 0.07, gap = 85, type = 'triangle') {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!window.__azFinaleAc) window.__azFinaleAc = new AC();
+      const ac = window.__azFinaleAc;
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      freqs.forEach((f, i) => {
+        const t0 = ac.currentTime + (i * gap) / 1000;
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t0);
+        g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
   function showResultOverlay(ranking, players, opts) {
+    if (__caseContext?.mode === 'auto') return;
     const sorted = ranking.slice().sort((a, b) => a.rank - b.rank || a.seat - b.seat);
+    const winners = sorted.filter(r => r.rank === 1);
+    const isDraw = winners.length > 1;
+    const mySeat = Number.isInteger(__caseContext?.seat) ? __caseContext.seat : 0;
+    const meWon = winners.some(w => w.seat === mySeat);
+    const lead = winners[0];
+    const lp = players[lead.seat] || {};
+    const img = lp.expressions?.happy || lp.portrait || '';
+    const aiSpeaker = winners.map(w => players[w.seat]).find(p => p?.type === 'ai' || p?.isBot) || players.find(p => p?.type === 'ai' || p?.isBot);
+    let line = '';
+    if (aiSpeaker && window.BADialogue) {
+      const qKey = isDraw ? 'draw' : (sorted.find(x => x.seat === aiSpeaker.seat)?.rank === 1 ? 'win' : 'lose');
+      try { line = window.BADialogue.say(aiSpeaker.seat, qKey, { actor: aiSpeaker.character || aiSpeaker, eventId: 'finale:' + qKey }) || ''; } catch (_) {}
+    }
+
     const overlay = document.createElement('div');
     overlay.className = 'ba-result-overlay';
     overlay.innerHTML = `
       <div class="ba-result-card">
-        <h2>경기 종료</h2>
+        <div class="az-finale-head">
+          <span class="az-finale-badge" id="azFinaleBadge">타일 벽면 결산</span>
+          <button type="button" class="az-finale-skip" id="azFinaleSkip">결과 바로 보기</button>
+        </div>
+        <h2 id="azFinaleTitle">최종 벽면 정산 중…</h2>
+        <div class="az-finale-step" id="azFinaleStep">하위 순위부터 공개합니다…</div>
+        <div class="az-finale-spot" id="azFinaleSpot" hidden>
+          ${img ? `<div class="az-finale-portrait"><img src="${escapeHtml(img)}" alt="" draggable="false"></div>` : ''}
+          <div style="flex:1;min-width:0">
+            <div style="font-size:15px;font-weight:900;color:#ffe598">${isDraw ? `공동 우승 (${lead.score ?? 0}점)` : `${escapeHtml(lp.name || ('좌석 ' + lead.seat))} 우승!`}</div>
+            <div style="font-size:11px;color:#dff1ff;margin-top:3px;line-height:1.35">${isDraw ? winners.map(w => escapeHtml(players[w.seat]?.name || '')).join(' · ') : `최종 점수 ${lead.score ?? 0}점`}${line ? `<br>“${escapeHtml(line)}”` : ''}</div>
+          </div>
+        </div>
         <div class="ba-rank-list">
           ${sorted.map(r => {
             const p = players[r.seat];
-            return `<div class="ba-rank-row ${r.rank === 1 ? 'is-win' : ''}">
-              <span>${r.rank}위 · ${escapeHtml(p?.name || ('좌석 ' + r.seat))}</span>
+            return `<div class="ba-rank-row ${r.rank === 1 ? 'is-win' : ''} az-reveal-wait" data-seat="${r.seat}" data-rank="${r.rank}">
+              <span>${r.rank}위 · ${escapeHtml(p?.name || ('좌석 ' + r.seat))}${r.seat === mySeat ? ' (나)' : ''}</span>
               <strong>${r.score ?? '-'}점</strong>
             </div>`;
           }).join('')}
         </div>
-        <div class="ba-result-actions">
+        <div class="ba-result-actions" hidden>
           <button type="button" class="primary" data-res-again>다시 하기</button>
           <button type="button" data-res-lobby>설정으로</button>
         </div>
@@ -4754,6 +4816,14 @@ return mod;
     `;
     const againBtn = overlay.querySelector('[data-res-again]');
     const lobbyBtn = overlay.querySelector('[data-res-lobby]');
+    const actionsEl = overlay.querySelector('.ba-result-actions');
+    const skipBtn = overlay.querySelector('#azFinaleSkip');
+    const badgeEl = overlay.querySelector('#azFinaleBadge');
+    const titleEl = overlay.querySelector('#azFinaleTitle');
+    const stepEl = overlay.querySelector('#azFinaleStep');
+    const spotEl = overlay.querySelector('#azFinaleSpot');
+    const rowEls = [...overlay.querySelectorAll('.ba-rank-row')];
+
     if (baManaged()) {
       lobbyBtn.style.display = 'none';
       againBtn.textContent = __caseContext.acked ? (__caseContext.rematchAllowed ? '다시 하기' : (__caseContext.exitAllowed ? '아카이브로' : '경기 완료')) : '결과 저장 중…';
@@ -4765,15 +4835,59 @@ return mod;
         else if (__caseContext.exitAllowed) __caseControls.exit();
         return;
       }
+      clearAzFinaleTimers();
       overlay.remove();
       startStandaloneGame(opts.lastConfig || { count: players.length, mode: 'classic', diff: 'normal' });
     });
     lobbyBtn.addEventListener('click', () => {
       if (baManaged()) return;
+      clearAzFinaleTimers();
       overlay.remove();
       showLobby();
     });
     rootEl.append(overlay);
+
+    function finish(withFx) {
+      clearAzFinaleTimers();
+      azFinaleDone = true;
+      if (skipBtn) skipBtn.hidden = true;
+      if (badgeEl) badgeEl.textContent = isDraw ? '무승부 · 공동 우승' : (meWon ? '최종 승리!' : '경기 종료');
+      if (titleEl) titleEl.textContent = isDraw ? `공동 우승 (${lead.score ?? 0}점)` : (meWon ? '궁전 장식 최종 승리!' : '경기 종료');
+      if (stepEl) { stepEl.classList.remove('pulse'); stepEl.textContent = isDraw ? '아름다운 동점 명승부입니다!' : (meWon ? '화려한 타일 벽면을 완성했습니다!' : '다음 경기에서 더 높은 보너스를 노려보세요.'); }
+      rowEls.forEach(el => el.classList.remove('az-reveal-wait'));
+      if (spotEl) spotEl.hidden = false;
+      if (actionsEl) actionsEl.hidden = false;
+      if (withFx) {
+        if (isDraw) azSfx([392, 493.88, 587.33, 523.25], 0.22, 0.08, 95, 'sine');
+        else if (meWon) azSfx([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.24, 0.09, 85, 'triangle');
+        else azSfx([330, 293.66, 246.94, 196], 0.24, 0.08, 110, 'triangle');
+      }
+    }
+    if (skipBtn) skipBtn.onclick = () => finish(false);
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) { finish(false); return; }
+
+    clearAzFinaleTimers();
+    azFinaleDone = false;
+    azSfx([440, 554], 0.12, 0.06, 70, 'sine');
+    const revOrder = sorted.slice().reverse().filter(r => r.rank !== 1);
+    const stepGap = revOrder.length > 0 ? Math.min(820, Math.floor(2400 / revOrder.length)) : 600;
+    revOrder.forEach((r, idx) => {
+      azFinaleTimers.push(setTimeout(() => {
+        if (azFinaleDone) return;
+        const target = overlay.querySelector(`.ba-rank-row[data-seat="${r.seat}"]`);
+        if (target) target.classList.remove('az-reveal-wait');
+        if (stepEl) stepEl.textContent = `${r.rank}위 확정: ${players[r.seat]?.name || ''} (${r.score ?? 0}점)`;
+        azSfx([380 + idx * 60], 0.11, 0.06, 50, 'triangle');
+      }, 950 + idx * stepGap));
+    });
+    azFinaleTimers.push(setTimeout(() => {
+      if (azFinaleDone) return;
+      if (badgeEl) badgeEl.textContent = '결과 발표 직전';
+      if (stepEl) { stepEl.classList.add('pulse'); stepEl.textContent = isDraw ? '공동 1위를 공개합니다…' : '가장 찬란한 벽면의 주인은…'; }
+      azSfx([262, 330], 0.2, 0.07, 130, 'triangle');
+    }, 3650));
+    azFinaleTimers.push(setTimeout(() => { if (!azFinaleDone) finish(true); }, 4950));
   }
 
   function escapeHtml(s) {

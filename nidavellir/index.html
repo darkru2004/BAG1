@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>니다벨리르 — Board Archive</title>
-<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":14,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":15,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -6389,6 +6389,7 @@ const engine = {
     const hasDistinctions = Object.keys(view.distinctionAwards || {}).length > 0;
     if (view.phase === 'finished') {
       modalHtml = buildGameOverModal(view, ctx);
+      try { nvMaybePlayFinale(view, ctx); } catch (_) {}
     } else if (myPending && myPending.type !== 'pick_card') {
       modalHtml = buildPendingModal(myPending, view, me);
     } else if (hasDistinctions && !uiState.age1SummaryShown) {
@@ -6814,6 +6815,80 @@ const engine = {
         ${ctx.local ? '<button class="nv-btn primary" id="nv-back-launcher">새 게임 설정</button>' : ''}
       </div>
     </div></div>`;
+  }
+
+  let nvFinaleTimers = [];
+  let nvFinaleKey = null;
+  let nvFinaleDone = false;
+  function nvClearFinale() { nvFinaleTimers.forEach(t => clearTimeout(t)); nvFinaleTimers = []; }
+  function nvEsc(s) { return String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function nvMaybePlayFinale(view, ctx) {
+    if (ctx?.mode === 'auto') return;
+    const key = (ctx?.matchId || 'local') + ':' + (view.players || []).map(p => p.scoreBreakdown?.total ?? p.liveScore ?? 0).join(',');
+    if (nvFinaleKey === key) return;
+    nvFinaleKey = key;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const scores = (view.players || []).map((pl, idx) => ({
+      seat: idx,
+      name: displayNameFor(ctx.players?.[idx], idx),
+      bd: pl.scoreBreakdown || { blacksmith: 0, hunter: 0, explorer: 0, warrior: 0, miner: 0, coins: 0, neutral: 0, gemBonus: 0, total: pl.liveScore || 0 }
+    })).sort((a, b) => b.bd.total - a.bd.total || a.seat - b.seat);
+    let rank = 0;
+    scores.forEach((s, i) => { rank = (i > 0 && s.bd.total === scores[i - 1].bd.total) ? scores[i - 1]._rank : (i + 1); s._rank = rank; });
+    const isDraw = scores.filter(s => s._rank === 1).length > 1;
+    const old = document.getElementById('nvFinaleOverlay');
+    if (old) old.remove();
+    const ov = document.createElement('div');
+    ov.id = 'nvFinaleOverlay';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(10,7,5,0.88);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:16px;';
+    ov.innerHTML = `<div style="width:min(94vw,460px);max-height:86dvh;overflow:auto;border-radius:16px;padding:16px;color:#fff3d8;background:radial-gradient(circle at 50% -15%,rgba(240,185,84,0.24),transparent 55%),linear-gradient(180deg,#2c1e13,#140d08);border:2px solid #dfa94e;box-shadow:0 22px 58px rgba(0,0,0,0.88);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <span id="nvFBadge" style="font-size:11px;font-weight:800;color:#ffe4a0;background:rgba(223,169,78,0.18);border:1px solid rgba(223,169,78,0.5);border-radius:99px;padding:3px 9px;">엘발란드 최종 집계</span>
+        <button type="button" id="nvFSkip" style="font-size:11px;font-weight:800;color:#fff1d6;background:rgba(255,255,255,0.14);border:1px solid rgba(255,222,155,0.45);border-radius:8px;padding:5px 9px;cursor:pointer;">결과 바로 보기</button>
+      </div>
+      <h3 style="margin:0;text-align:center;font-size:18px;color:#ffe394;">니다벨리르 최종 순위 발표!</h3>
+      <div id="nvFStep" style="text-align:center;font-size:12px;font-weight:800;color:#f5d58e;margin:6px 0 10px;min-height:18px;">병종·동전·영웅 점수를 합산해 하위 순위부터 공개합니다…</div>
+      <div id="nvFList" style="display:grid;gap:6px;"></div>
+    </div>`;
+    document.body.appendChild(ov);
+    const listEl = ov.querySelector('#nvFList');
+    const stepEl = ov.querySelector('#nvFStep');
+    const badgeEl = ov.querySelector('#nvFBadge');
+    const close = (playWin) => {
+      nvClearFinale();
+      nvFinaleDone = true;
+      ov.remove();
+      if (playWin) { try { SFX.play('confirm', 0.75); } catch (_) {} }
+    };
+    ov.querySelector('#nvFSkip').onclick = () => close(false);
+    nvClearFinale();
+    nvFinaleDone = false;
+    try { SFX.play('tap', 0.55); } catch (_) {}
+    const rev = scores.slice().reverse();
+    const gap = rev.length > 1 ? Math.min(720, Math.floor(2600 / rev.length)) : 600;
+    rev.forEach((s, idx) => {
+      const isLast = idx === rev.length - 1;
+      const delay = isLast ? 4150 : (850 + idx * gap);
+      nvFinaleTimers.push(setTimeout(() => {
+        if (nvFinaleDone) return;
+        const row = document.createElement('div');
+        const isTop = s._rank === 1;
+        row.style.cssText = `padding:8px 10px;border-radius:10px;background:${isTop ? 'linear-gradient(90deg,rgba(255,204,76,0.28),rgba(255,204,76,0.08))' : 'rgba(255,255,255,0.07)'};border:1px solid ${isTop ? '#ffd569' : 'rgba(223,169,78,0.25)'};`;
+        row.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:13.5px;"><span>${s._rank}위 · ${nvEsc(s.name)}</span><span style="color:#ffe494;">${s.bd.total}점</span></div>
+          <div style="font-size:10.5px;color:#ead7b0;margin-top:3px;">병종 ${s.bd.blacksmith + s.bd.hunter + s.bd.explorer + s.bd.warrior + s.bd.miner} · 동전 ${s.bd.coins} · 영웅 ${s.bd.neutral + s.bd.gemBonus}</div>`;
+        listEl.prepend(row);
+        stepEl.textContent = isTop ? (isDraw ? '공동 1위가 확정되었습니다!' : `최종 우승: ${s.name}!`) : `${s._rank}위 공개: ${s.name} (${s.bd.total}점)`;
+        if (isTop) badgeEl.textContent = isDraw ? '공동 우승' : '우승 확정!';
+        try { SFX.play(isTop ? 'confirm' : 'tap', isTop ? 0.75 : 0.45); } catch (_) {}
+      }, delay));
+    });
+    nvFinaleTimers.push(setTimeout(() => {
+      if (nvFinaleDone) return;
+      badgeEl.textContent = '발표 직전';
+      stepEl.textContent = isDraw ? '공동 우승 여부를 공개합니다…' : '가장 위대한 왕국의 군주는…';
+    }, 3350));
+    nvFinaleTimers.push(setTimeout(() => { if (!nvFinaleDone) close(true); }, 5150));
   }
 
   function buildGameOverModal(view, ctx) {
