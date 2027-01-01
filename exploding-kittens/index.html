@@ -845,24 +845,24 @@ html, body {
  .ek-me-avatar{width:calc(34 * var(--tu));height:calc(34 * var(--tu));}
 }
 
-/* === V5 PLAYER-INCLUSIVE TURN ORDER STRIP === */
-.ek-turn-order {
-  display: flex; align-items: center; justify-content: center; gap: 4px;
-  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
-  padding: 2px 8px 0; max-width: 100%; flex: 0 0 auto;
+/* Unified player profiles: one row, including the local player, in actual turn order. */
+.ek-opps { flex: 0 0 auto; gap: clamp(5px, 1.5vw, 9px); }
+.ek-opp { flex: 1 1 0; min-width: 0; padding-inline: clamp(3px, 1vw, 6px); }
+.ek-opp-portrait-wrap { max-width: 100%; height: auto; aspect-ratio: 1; flex-shrink: 0; }
+.ek-opp-portrait { position: absolute; inset: 0; }
+.ek-opp.me .ek-opp-name { color: var(--gold-bright); }
+.ek-opp-defuse { font-size: 9px; color: var(--muted); font-weight: 800; line-height: 1; white-space: nowrap; }
+.ek-opp .ek-role-badge { z-index: 1; }
+.ek-my-meta { justify-content: flex-end; min-height: 0; }
+@media (min-width: 600px) and (min-height: 560px) {
+  .ek-opps { gap: calc(18 * var(--tu)); }
+  .ek-opp-defuse { font-size: calc(12 * var(--tu)); }
 }
-.ek-turn-order::-webkit-scrollbar { display: none; }
-.ek-to-chip {
-  flex: 0 0 auto; padding: 1px 6px; border-radius: 999px;
-  font-size: 9.5px; font-weight: 800; white-space: nowrap;
-  background: rgba(24, 14, 10, 0.84); border: 1px solid rgba(217, 178, 95, 0.42); color: #efe0c0;
+@media (max-width: 359px) {
+  .ek-opp { padding-inline: 3px; }
+  .ek-opp-name { font-size: 10px; }
+  .ek-lv-badge, .ek-role-badge { padding-inline: 2px; font-size: 8px; }
 }
-.ek-to-chip.me { border-color: rgba(255, 224, 130, 0.88); color: #ffe799; }
-.ek-to-chip.active {
-  background: linear-gradient(180deg, #b87e20, #6d430a);
-  border-color: #fff0a8; color: #fff8de; box-shadow: 0 0 6px rgba(255, 214, 102, 0.65);
-}
-.ek-to-chip.dead { opacity: 0.42; text-decoration: line-through; }
 
 /* === BAS2 REDUCED MOTION COMPLIANCE === */
 @media (prefers-reduced-motion: reduce) {
@@ -1176,7 +1176,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"exploding-kittens","nameKo":"폭발 고양이","nameEn":"Exploding Kittens","version":"2.0.4","players":{"min":2,"max":4},"leaguePlayers":[2,4],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":7,"onlineBots":true,"spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"exploding-kittens","nameKo":"폭발 고양이","nameEn":"Exploding Kittens","version":"2.0.4","players":{"min":2,"max":4},"leaguePlayers":[2,4],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":8,"onlineBots":true,"spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
   <div id="app" class="ek-app">
@@ -1197,7 +1197,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
       </div>
     </header>
 
-    <section id="opps" class="ek-opps" aria-label="상대 플레이어"></section>
+    <section id="opps" class="ek-opps" aria-label="플레이어 · 실제 진행 순서"></section>
 
     <main class="ek-table">
       <div class="ek-piles">
@@ -1226,12 +1226,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
     </main>
 
     <section id="my-area" class="ek-my-area">
-      <div class="ek-my-meta">
-        <div class="ek-me-left">
-          <span class="ek-me-avatar" id="me-avatar"><span class="ek-me-initial">나</span></span>
-          <span class="ek-me-name" id="me-name">나</span>
-          <span class="ek-me-state" id="me-state"></span>
-        </div>
+      <div class="ek-my-meta" id="my-selection-tools" hidden>
         <button id="btn-clear-sel" class="ek-mini-btn" type="button" hidden>선택 해제</button>
       </div>
 
@@ -2184,8 +2179,7 @@ const bombCountEl = el('bomb-count');
 const discardPile = el('discard-pile');
 const bannerEl = el('status-banner');
 const toastEl = el('speech-toast');
-const meNameEl = el('me-name');
-const meStateEl = el('me-state');
+const selectionToolsEl = el('my-selection-tools');
 const myHandEl = el('my-hand');
 const btnPlay = el('btn-play');
 const btnDraw = el('btn-draw');
@@ -2451,47 +2445,32 @@ function render() {
     turnBadge.innerHTML = `폭발 고양이 · ${s.turn}턴 <span class="ek-net-pill ${cls}">${tag}</span>`;
   }
 
-  // 상단 상대 슬롯 (Type B 사각 프로필)
-  let ekTo = document.getElementById('ek-turn-order');
-  if (!ekTo && oppsEl && oppsEl.parentNode) {
-    ekTo = document.createElement('div');
-    ekTo.id = 'ek-turn-order';
-    ekTo.className = 'ek-turn-order';
-    ekTo.setAttribute('aria-label', '차례 순서');
-    oppsEl.parentNode.insertBefore(ekTo, oppsEl);
-  }
-  if (ekTo) {
-    const orderList = (Array.isArray(s.order) && s.order.length) ? s.order : players.map(p => p.seat);
-    ekTo.innerHTML = orderList.map((st, idx) => {
-      const p = players.find(x => x.seat === st);
-      if (!p) return '';
-      const ps = P(s, st);
-      const isMe = st === mySeat;
-      const isAct = !isOver(s) && cur === st;
-      const nm = isMe ? '나' : nameOf(st);
-      return `<span class="ek-to-chip${isMe ? ' me' : ''}${isAct ? ' active' : ''}${ps.alive ? '' : ' dead'}">${idx + 1}.${nm}</span>`;
-    }).join('');
-  }
-  const others = players.filter(p => p.seat !== mySeat);
-  oppsEl.innerHTML = others.map(p => {
-    const ps = P(s, p.seat);
+  // 상단 전원 슬롯: nextAlive()와 동일한 실제 진행 순서. 내 좌석도 예외 없이 포함.
+  const order = Array.isArray(s.turnOrder) && s.turnOrder.length === s.n
+    ? s.turnOrder
+    : Array.from({ length: s.n }, (_, i) => i);
+  oppsEl.innerHTML = order.map(seat => {
+    const p = players.find(player => player.seat === seat);
+    if (!p) return '';
+    const ps = P(s, seat);
     const ch = p.character || {};
-    const dispName = nameOf(p.seat);
-    const expr = expressions[p.seat] || 'neutral';
+    const isMe = seat === mySeat;
+    const dispName = nameOf(seat);
+    const expr = expressions[seat] || 'neutral';
     const imgUrl = portraitOf(p, expr);
-    const isActive = !isOver(s) && cur === p.seat;
-    const isOffline = isMultiplayer && p.type === 'human' && seatOnline[p.seat] === false;
-    return `<div data-seat="${p.seat}" class="ek-opp${isActive ? ' active' : ''}${ps.alive ? '' : ' dead'}">
+    const isActive = !isOver(s) && cur === seat;
+    const isOffline = isMultiplayer && p.type === 'human' && seatOnline[seat] === false;
+    return `<div data-seat="${seat}" class="ek-opp${isMe ? ' me' : ''}${isActive ? ' active' : ''}${ps.alive ? '' : ' dead'}"${isActive ? ' aria-current="true"' : ''}>
       <div class="ek-opp-name">${dispName}</div>
       <div class="ek-opp-portrait-wrap">
         ${imgUrl ? `<img class="ek-opp-portrait" src=${JSON.stringify(imgUrl)} alt="${dispName}">` : `<span class="ek-opp-initial">${(dispName || 'P')[0]}</span>`}
-        <span class="ek-lv-badge">${p.type === 'human' ? '사람' : `Lv.${ch.skill ?? 5}`}</span>
-        <span class="ek-role-badge ${p.type === 'human' ? 'ek-role-human' : 'ek-role-ai'}">${p.type === 'human' ? 'HUMAN' : 'AI'}</span>
+        ${p.type === 'human' ? '' : `<span class="ek-lv-badge">Lv.${ch.skill ?? 5}</span>`}
+        <span class="ek-role-badge ${p.type === 'human' ? 'ek-role-human' : 'ek-role-ai'}">${isMe ? '나' : p.type === 'human' ? '사람' : 'AI'}</span>
         <span class="ek-opp-cards">${ps.hand.length}</span>
-        ${ps.alive ? '' : `<div class="ek-dead-tag"><img class="ek-dead-img" src=EK_ART["assets/badge-dead.webp"] alt="탈락"></div>`}
+        ${ps.alive ? '' : `<div class="ek-dead-tag"><img class="ek-dead-img" src=${JSON.stringify(EK_ART["assets/badge-dead.webp"])} alt="탈락"></div>`}
         ${isOffline && ps.alive ? `<div class="ek-conn-tag">끊김</div>` : ''}
       </div>
-      ${isActive ? `<span class="ek-turn-tag">TURN</span>` : ''}
+      ${isMe ? `<span class="ek-opp-defuse">${ps.alive ? '해체 ' + countType(ps.hand, 'defuse') + '장' : '탈락'}</span>` : ''}
     </div>`;
   }).join('');
 
@@ -2550,18 +2529,9 @@ function render() {
 
   // 내 손패
   const me = P(s, mySeat);
-  const meP = players[mySeat];
-  const myDisp = nameOf(mySeat);
-  meNameEl.textContent = myDisp;
-  const meAvatarEl = el('me-avatar');
-  if (meAvatarEl) {
-    const myImg = portraitOf(meP);
-    meAvatarEl.classList.toggle('active', myTurn);
-    meAvatarEl.innerHTML = myImg ? `<img src=${JSON.stringify(myImg)} alt="${myDisp}">` : `<span class="ek-me-initial">${(myDisp || '나')[0]}</span>`;
-  }
-  meStateEl.textContent = me.alive ? `손패 ${me.hand.length}장 · 해체 ${countType(me.hand, 'defuse')}장` : '탈락';
   selectedIds = selectedIds.filter(id => me.hand.includes(id));
   btnClearSel.hidden = selectedIds.length === 0;
+  selectionToolsEl.hidden = btnClearSel.hidden;
 
   myHandEl.innerHTML = me.hand.map((id, idx) => {
     const sel = selectedIds.includes(id);
