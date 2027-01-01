@@ -704,6 +704,71 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+/* === V2.21 CASTLE PANIC FINAL RESULT SEQUENCE === */
+#end-modal .modal-box {
+  max-width: 430px;
+  background: radial-gradient(circle at 50% -15%, rgba(255,212,102,0.22), transparent 55%), linear-gradient(180deg, #2d2117, #16100b);
+  border: 2px solid #d9ab57;
+  box-shadow: 0 22px 54px rgba(0,0,0,0.88);
+}
+#end-modal.cp-finale-lose .modal-box {
+  background: radial-gradient(circle at 50% -15%, rgba(210,72,58,0.24), transparent 55%), linear-gradient(180deg, #2b1514, #140908);
+  border-color: #c95b4e;
+}
+.cp-finale-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cp-finale-badge {
+  font-size: 11px; font-weight: 800; color: #ffe39b;
+  background: rgba(217,171,87,0.18); border: 1px solid rgba(217,171,87,0.5);
+  border-radius: 99px; padding: 3px 9px;
+}
+.cp-finale-skip {
+  font-size: 11px; font-weight: 800; color: #f6e7c5;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,224,160,0.45);
+  border-radius: 8px; padding: 5px 9px; cursor: pointer;
+}
+.cp-finale-step {
+  font-size: 12.5px; font-weight: 800; color: #ffdca0; min-height: 20px; margin: 4px 0 8px;
+}
+.cp-finale-step.pulse { animation: cpFinalePulse 0.55s ease-in-out infinite alternate; }
+@keyframes cpFinalePulse { from { opacity: 0.6; transform: scale(0.98); } to { opacity: 1; transform: scale(1.03); } }
+.cp-towers-grid {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin: 8px 0 10px;
+}
+.cp-tower-pill {
+  border-radius: 8px; padding: 6px 2px; font-size: 10px; font-weight: 800; text-align: center;
+  border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.34); color: #9c9288;
+  transition: transform 0.25s ease, background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+.cp-tower-pill.safe {
+  background: linear-gradient(180deg, rgba(240,192,82,0.34), rgba(132,96,26,0.3));
+  border-color: #f4c85d; color: #fff2c4; transform: scale(1.05);
+}
+.cp-tower-pill.fallen {
+  background: rgba(145,48,40,0.28); border-color: #9e4b42; color: #d6a49d; transform: scale(0.95);
+}
+.cp-finale-spot {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+  border-radius: 11px; border: 1.5px solid #e7b857; background: rgba(255,214,102,0.12);
+  margin: 8px 0; text-align: left;
+}
+#end-modal.cp-finale-lose .cp-finale-spot {
+  border-color: #c95b4e; background: rgba(201,91,78,0.14);
+}
+.cp-finale-portrait {
+  width: 56px; height: 75px; flex: 0 0 56px; border-radius: 8px;
+  border: 2px solid #e7b857; background: #18110b; overflow: hidden;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.cp-finale-portrait img {
+  width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block;
+}
+.cp-finale-mvp-list { display: grid; gap: 4px; margin-top: 8px; text-align: left; }
+.cp-mvp-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 12px; padding: 5px 8px; border-radius: 8px; background: rgba(255,255,255,0.06);
+}
+.cp-mvp-row.top { border: 1px solid #f4c85d; background: rgba(244,200,93,0.18); font-weight: 800; color: #ffe9a8; }
+#cp-end-actions[hidden], #cp-finale-skip[hidden] { display: none !important; }
 </style>
 <script id="ba-s1-shared-fx">
 /* === VERBATIM S1 SHARED ENGINE: render-budget.js + fxscenes.js + fx.js + number-motion.js === */
@@ -2788,9 +2853,16 @@ const NOFX = (() => {
 <!-- End Modal -->
 <div class="modal-backdrop" id="end-modal">
   <div class="modal-box" style="text-align:center;">
+    <div class="cp-finale-head">
+      <span class="cp-finale-badge" id="cp-finale-badge">최종 판정</span>
+      <button type="button" class="cp-finale-skip" id="cp-finale-skip" hidden>결과 바로 보기</button>
+    </div>
     <h2 id="end-title">승리!</h2>
+    <div class="cp-finale-step" id="cp-finale-step"></div>
+    <div class="cp-towers-grid" id="cp-finale-towers"></div>
+    <div id="cp-finale-spot"></div>
     <div id="end-summary" style="font-size:13px;line-height:1.6;margin:10px 0;"></div>
-    <div class="modal-actions">
+    <div class="modal-actions" id="cp-end-actions">
       <button class="std-btn" id="end-restart">다시 플레이</button>
     </div>
   </div>
@@ -4617,21 +4689,138 @@ async function runAiTurn(ai) {
   await finishTurnSequence();
 }
 
+let cpFinaleTimers = [];
+let cpFinaleDone = false;
+function clearCpFinaleTimers() {
+  cpFinaleTimers.forEach(t => clearTimeout(t));
+  cpFinaleTimers = [];
+}
+function cpEscHtml(s) {
+  return String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
+}
 function showEndModal() {
-  document.getElementById('end-title').textContent = G.won ? '성채 방어 승리!' : '성채 함락 — 패배';
-  let html = '';
-  if (G.won && config.mode === 'standard') {
-    const ranked = [...G.players].sort((a, b) => b.score - a.score || b.kills - a.kills);
-    html += `<div><strong>마스터 슬레이어: ${ranked[0].name} (${ranked[0].score}점)</strong></div><br/>`;
-    html += ranked.map((p, i) => `${i+1}위 ${p.name} — ${p.score}점 (${p.kills}처치)`).join('<br/>');
-  } else if (G.won) {
-    html = `남은 타워 ${G.towers.filter(Boolean).length}개로 모든 몬스터를 막아냈습니다!`;
-  } else {
-    html = `남은 몬스터 토큰 ${G.monsterPile.length}개 · 필드 ${G.monsters.length}마리`;
+  const modal = document.getElementById('end-modal');
+  const titleEl = document.getElementById('end-title');
+  const badgeEl = document.getElementById('cp-finale-badge');
+  const skipBtn = document.getElementById('cp-finale-skip');
+  const stepEl = document.getElementById('cp-finale-step');
+  const towersEl = document.getElementById('cp-finale-towers');
+  const spotEl = document.getElementById('cp-finale-spot');
+  const sumEl = document.getElementById('end-summary');
+  const actionsEl = document.getElementById('cp-end-actions');
+
+  const won = !!G.won;
+  const towers = Array.isArray(G.towers) ? G.towers.slice(0, 6) : [];
+  const safeCount = towers.filter(Boolean).length;
+  const ranked = [...(G.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0) || (b.kills || 0) - (a.kills || 0));
+  const mvp = ranked[0] || null;
+  const aiSpeaker = (G.players || []).find(p => !p.isHuman && p.seat === mvp?.seat) || (G.players || []).find(p => !p.isHuman);
+  let dlgLine = '';
+  if (aiSpeaker && window.BADialogue) {
+    const qKey = won ? 'win' : 'lose';
+    try { dlgLine = window.BADialogue.say(aiSpeaker.seat, qKey, { actor: aiSpeaker, eventId: 'finale:' + qKey }) || ''; } catch (_) {}
   }
-  document.getElementById('end-summary').innerHTML = html;
-  document.getElementById('end-modal').classList.add('open');
+
+  function buildTowers(revealedCount) {
+    towersEl.innerHTML = Array.from({ length: 6 }, (_, i) => {
+      if (i >= revealedCount) return `<div class="cp-tower-pill">${i + 1}번<br>대기</div>`;
+      const ok = !!towers[i];
+      return `<div class="cp-tower-pill ${ok ? 'safe' : 'fallen'}">${i + 1}번<br>${ok ? '수호' : '붕괴'}</div>`;
+    }).join('');
+  }
+
+  function buildSummary() {
+    let html = '';
+    if (won && config.mode === 'standard' && ranked.length) {
+      html += `<div class="cp-finale-mvp-list">${ranked.map((p, i) => `<div class="cp-mvp-row ${i === 0 ? 'top' : ''}"><span>${i + 1}위 · ${cpEscHtml(p.name)}</span><span>${p.score}점 (${p.kills}처치)</span></div>`).join('')}</div>`;
+    } else if (won) {
+      html = `남은 성탑 <strong>${safeCount}/6개</strong>로 모든 몬스터를 막아냈습니다!`;
+    } else {
+      html = `성탑이 모두 무너졌습니다.<br>남은 몬스터 토큰 <strong>${G.monsterPile.length}개</strong> · 필드 <strong>${G.monsters.length}마리</strong>`;
+    }
+    return html;
+  }
+
+  function showFinal(withFx) {
+    clearCpFinaleTimers();
+    cpFinaleDone = true;
+    modal.classList.toggle('cp-finale-lose', !won);
+    skipBtn.hidden = true;
+    badgeEl.textContent = won ? (config.mode === 'standard' ? '승리 · MVP 공개' : '협력 방어 성공!') : '방어 실패';
+    titleEl.textContent = won ? '성채 방어 승리!' : '성채 함락 — 패배';
+    stepEl.classList.remove('pulse');
+    stepEl.textContent = won
+      ? '모든 침공군을 물리치고 왕국을 지켜냈습니다!'
+      : '전선을 정비해 다시 한번 성채를 지켜내세요.';
+    buildTowers(6);
+    const expr = won ? 'happy' : 'defeated';
+    const mvpPortrait = (won && config.mode === 'standard' && mvp) ? (mvp.expressions?.happy || mvp.portrait || '') : '';
+    const aiPortrait = aiSpeaker ? (aiSpeaker.expressions?.[expr] || aiSpeaker.portrait || '') : '';
+    const portrait = mvpPortrait || aiPortrait;
+    const spotLabel = (won && config.mode === 'standard' && mvp)
+      ? `마스터 슬레이어 · ${cpEscHtml(mvp.name)} (${mvp.score}점 · ${mvp.kills}처치)`
+      : (won ? `함께 지켜낸 성탑 ${safeCount}개` : `최후의 항전 기록`);
+    const spotSub = dlgLine ? `“${cpEscHtml(dlgLine)}”` : (won ? '왕국의 수호자들에게 박수를!' : '몬스터가 아직 성 밖에 남아 있습니다.');
+    spotEl.innerHTML = `<div class="cp-finale-spot">
+      ${portrait ? `<div class="cp-finale-portrait"><img src="${cpEscHtml(portrait)}" alt="" draggable="false"></div>` : ''}
+      <div style="flex:1;min-width:0">
+        <div style="font-size:14px;font-weight:900;color:${won ? '#ffe79e' : '#ffb8af'}">${spotLabel}</div>
+        <div style="font-size:11.5px;color:#f1e4c9;margin-top:3px;line-height:1.35">${spotSub}</div>
+      </div>
+    </div>`;
+    sumEl.innerHTML = buildSummary();
+    actionsEl.hidden = false;
+    if (withFx) {
+      if (won) SFX.win();
+      else SFX.lose();
+    }
+  }
+
+  skipBtn.onclick = () => showFinal(false);
+  modal.classList.add('open');
   cpFinish();
+
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    showFinal(false);
+    return;
+  }
+
+  clearCpFinaleTimers();
+  cpFinaleDone = false;
+  modal.classList.toggle('cp-finale-lose', !won);
+  skipBtn.hidden = false;
+  badgeEl.textContent = '성채 점검 중';
+  titleEl.textContent = '전투 종료!';
+  stepEl.classList.remove('pulse');
+  stepEl.textContent = '6개 성탑의 생존 여부를 확인합니다…';
+  spotEl.innerHTML = '';
+  sumEl.innerHTML = '';
+  actionsEl.hidden = true;
+  buildTowers(0);
+  try { SFX.warn(); } catch (_) {}
+
+  for (let i = 0; i < 6; i++) {
+    cpFinaleTimers.push(setTimeout(() => {
+      if (cpFinaleDone) return;
+      buildTowers(i + 1);
+      stepEl.textContent = `${i + 1}번 성탑: ${towers[i] ? '수호 성공!' : '붕괴됨…'}`;
+      try { towers[i] ? SFX.build() : SFX.crash(); } catch (_) {}
+    }, 800 + i * 380));
+  }
+
+  cpFinaleTimers.push(setTimeout(() => {
+    if (cpFinaleDone) return;
+    badgeEl.textContent = '판정 직전';
+    stepEl.classList.add('pulse');
+    stepEl.textContent = won ? '마지막 몬스터가 쓰러졌습니다… 결과는…' : '성채의 운명은…';
+    try { SFX.charge(); } catch (_) {}
+  }, 3400));
+
+  cpFinaleTimers.push(setTimeout(() => {
+    if (cpFinaleDone) return;
+    showFinal(true);
+  }, 4900));
 }
 
 // ======================== WIRE UI ========================

@@ -868,7 +868,68 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
-
+/* === V2.21 EXPLODING KITTENS FINAL RESULT SEQUENCE === */
+.ek-modal.ek-finale {
+  max-width: 420px;
+  background: radial-gradient(circle at 50% -15%, rgba(255,140,60,0.28), transparent 52%), linear-gradient(180deg, #431812, #1b0907);
+  border-color: #ff9c42;
+}
+.ek-modal.ek-finale.finale-win {
+  background: radial-gradient(circle at 50% -15%, rgba(255,214,92,0.28), transparent 55%), linear-gradient(180deg, #4b2a14, #1b0f08);
+  border-color: #ffd15c;
+}
+.ek-modal.ek-finale.finale-lose {
+  background: radial-gradient(circle at 50% -15%, rgba(220,70,50,0.28), transparent 55%), linear-gradient(180deg, #321212, #120808);
+  border-color: #d96459;
+}
+.ek-finale-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ek-finale-badge {
+  font-size: 11px; font-weight: 800; color: #ffe3a3;
+  background: rgba(255,156,66,0.18); border: 1px solid rgba(255,190,110,0.5);
+  border-radius: 99px; padding: 3px 9px;
+}
+.ek-finale-skip {
+  font-size: 11px; font-weight: 800; color: #fff1d6;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,220,160,0.45);
+  border-radius: 8px; padding: 5px 9px; cursor: pointer;
+}
+.ek-finale-step {
+  text-align: center; font-size: 12.5px; font-weight: 800; color: #ffd992;
+  min-height: 20px; margin: 4px 0 10px;
+}
+.ek-finale-step.pulse { animation: ekFinalePulse 0.5s ease-in-out infinite alternate; }
+@keyframes ekFinalePulse { from { opacity: 0.6; transform: scale(0.98); } to { opacity: 1; transform: scale(1.04); } }
+.ek-finale-blast-list { display: grid; gap: 6px; margin: 8px 0 10px; }
+.ek-blast-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 10px; border-radius: 10px;
+  background: rgba(255,90,50,0.16); border: 1px solid rgba(255,115,80,0.45);
+  font-size: 12.5px; font-weight: 800; color: #ffd7cc;
+  animation: ekBoomIn 0.34s cubic-bezier(0.2, 0.9, 0.2, 1.3);
+}
+@keyframes ekBoomIn {
+  0% { opacity: 0; transform: scale(0.86); filter: brightness(2.1); }
+  100% { opacity: 1; transform: scale(1); filter: brightness(1); }
+}
+.ek-finale-spot {
+  display: flex; align-items: center; gap: 10px; padding: 10px;
+  border-radius: 12px; border: 2px solid #ffd15c;
+  background: linear-gradient(90deg, rgba(255,204,76,0.22), rgba(255,204,76,0.06));
+  box-shadow: 0 0 24px rgba(255,204,76,0.28); margin: 8px 0 10px;
+  animation: ekBoomIn 0.42s ease;
+}
+.ek-finale-portrait {
+  width: 66px; height: 88px; flex: 0 0 66px; border-radius: 8px;
+  border: 2px solid #ffd15c; background: #1d100a; overflow: hidden;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.ek-finale-portrait img {
+  width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block;
+}
+.ek-finale-spot-info { flex: 1; min-width: 0; text-align: left; }
+.ek-finale-spot-name { font-size: 16px; font-weight: 900; color: #ffe79e; }
+.ek-finale-spot-sub { font-size: 11.5px; color: #f6e4c1; margin-top: 3px; line-height: 1.35; }
+.ek-rank-item.ek-final-me { border-color: #6ff5ae; }
 </style>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
@@ -1176,7 +1237,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"exploding-kittens","nameKo":"폭발 고양이","nameEn":"Exploding Kittens","version":"2.0.4","players":{"min":2,"max":4},"leaguePlayers":[2,4],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":10,"onlineBots":true,"spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"exploding-kittens","nameKo":"폭발 고양이","nameEn":"Exploding Kittens","version":"2.0.4","players":{"min":2,"max":4},"leaguePlayers":[2,4],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":11,"onlineBots":true,"spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
   <div id="app" class="ek-app">
@@ -2719,41 +2780,159 @@ function renderGiftModal() {
   });
 }
 
-function renderGameOver() {
-  const r = result(gameState);
-  overlayEl.hidden = false;
-  overlayEl.innerHTML = `<div class="ek-modal">
-    <h3>🏆 게임 종료!</h3>
-    <p>${r.summary}</p>
-    <div class="ek-rank-list">
-      ${r.ranking.map(item => `<div class="ek-rank-item${item.rank === 1 ? ' winner' : ''}">
-        <span>${item.rank}위 · ${nameOf(item.seat)}</span>
-        <span>${item.score}점</span>
-      </div>`).join('')}
-    </div>
-    ${bridge.hasActiveMatch() ? `<div id="ack-status" class="ek-ack-status">${ackState === 'ok' ? '✅ 기록 저장 완료' : '⏳ 기록 저장 확인 중...'}</div>` : ''}
-    <div class="ek-modal-row">
-      ${bridge.hasActiveMatch() && ackState !== 'ok' ? `<button class="ek-choice-btn primary" id="m-retry-ack">기록 재전송</button>` : ''}
-      ${isMultiplayer ? '': '<button class="ek-btn-art-replay" id="m-replay" type="button" aria-label="다시 하기">다시 하기</button>'}
-    </div>
-  </div>`;
-  el('m-retry-ack')?.addEventListener('click', () => {
-    bridge.retryResult();
-    showToast('기록 재전송 요청됨');
-  });
+let ekFinaleTimers = [];
+let ekFinaleMatchKey = null;
+let ekFinaleDone = false;
+function clearEkFinaleTimers() {
+  ekFinaleTimers.forEach(t => clearTimeout(t));
+  ekFinaleTimers = [];
+}
+function ekEsc(s) {
+  return String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function ekPortraitFor(seat, expr) {
+  const pl = (typeof players !== 'undefined' && Array.isArray(players)) ? players[seat] : null;
+  const ctxP = (__caseContext?.players || []).find(x => x.seat === seat);
+  const c = ctxP?.character || pl || {};
+  return c.expressions?.[expr] || c.portrait || ctxP?.profile?.portrait || pl?.img || '';
+}
+function syncEkGameOverStatus() {
+  const ackEl = el('ack-status');
+  if (ackEl) ackEl.textContent = ackState === 'ok' ? '✅ 기록 저장 완료' : '⏳ 기록 저장 확인 중...';
   const repBtn = el('m-replay');
   if (repBtn && baManaged()) {
     repBtn.disabled = !(__caseContext.acked && (__caseContext.rematchAllowed || __caseContext.exitAllowed));
   }
-  repBtn?.addEventListener('click', () => {
-    if (baManaged()) {
-      if (__caseContext.rematchAllowed) __caseControls.rematch();
-      else if (__caseContext.exitAllowed) __caseControls.exit();
-      return;
+  const retryBtn = el('m-retry-ack');
+  if (retryBtn) retryBtn.hidden = ackState === 'ok';
+}
+function renderGameOver() {
+  if (__caseContext?.mode === 'auto') return;
+  const r = result(gameState);
+  const matchKey = (__caseContext?.matchId || 'local') + ':' + gameState.turn + ':' + (gameState.out || []).join(',');
+  if (ekFinaleMatchKey === matchKey && !overlayEl.hidden) {
+    syncEkGameOverStatus();
+    return;
+  }
+  const meWon = gameState.winner === mySeat;
+  const winnerName = nameOf(gameState.winner);
+  const outOrder = (gameState.out || []).slice();
+  const aiSpeaker = outOrder.concat([gameState.winner]).map(seat => ({ seat, p: (__caseContext?.players || []).find(x => x.seat === seat) })).find(x => x.p?.type === 'ai' || (players?.[x.seat]?.isBot));
+  let dlgLine = '';
+  if (aiSpeaker && window.BADialogue) {
+    const qKey = aiSpeaker.seat === gameState.winner ? 'win' : 'lose';
+    try { dlgLine = window.BADialogue.say(aiSpeaker.seat, qKey, { actor: aiSpeaker.p?.character || players?.[aiSpeaker.seat], eventId: 'finale:' + qKey }) || ''; } catch (_) {}
+  }
+
+  overlayEl.hidden = false;
+  function showFinal(withFx) {
+    clearEkFinaleTimers();
+    ekFinaleDone = true;
+    const winImg = ekPortraitFor(gameState.winner, 'happy');
+    overlayEl.innerHTML = `<div class="ek-modal ek-finale ${meWon ? 'finale-win' : 'finale-lose'}">
+      <div class="ek-finale-head">
+        <span class="ek-finale-badge">${meWon ? '최후의 생존!' : '게임 종료'}</span>
+      </div>
+      <h3>${meWon ? '🏆 승리! 폭발에서 살아남았습니다!' : `💥 우승: ${ekEsc(winnerName)}`}</h3>
+      <p>${ekEsc(r.summary)} · 점수 = 버텨 낸 상대 수</p>
+      <div class="ek-finale-spot">
+        ${winImg ? `<div class="ek-finale-portrait"><img src="${ekEsc(winImg)}" alt="${ekEsc(winnerName)}" draggable="false"></div>` : ''}
+        <div class="ek-finale-spot-info">
+          <div class="ek-finale-spot-name">최후 생존자 · ${ekEsc(winnerName)}${gameState.winner === mySeat ? ' (나)' : ''}</div>
+          <div class="ek-finale-spot-sub">총 ${gameState.turn}턴 생존${dlgLine ? `<br>“${ekEsc(dlgLine)}”` : ''}</div>
+        </div>
+      </div>
+      <div class="ek-rank-list">
+        ${r.ranking.map(item => `<div class="ek-rank-item${item.rank === 1 ? ' winner' : ''}${item.seat === mySeat ? ' ek-final-me' : ''}">
+          <span>${item.rank}위 · ${ekEsc(nameOf(item.seat))}${item.seat === mySeat ? ' (나)' : ''}</span>
+          <span>${item.rank === 1 ? '생존 · ' : '폭발 · '}${item.score}점</span>
+        </div>`).join('')}
+      </div>
+      ${bridge.hasActiveMatch() ? `<div id="ack-status" class="ek-ack-status">${ackState === 'ok' ? '✅ 기록 저장 완료' : '⏳ 기록 저장 확인 중...'}</div>` : ''}
+      <div class="ek-modal-row">
+        ${bridge.hasActiveMatch() && ackState !== 'ok' ? `<button class="ek-choice-btn primary" id="m-retry-ack">기록 재전송</button>` : ''}
+        ${isMultiplayer ? '' : '<button class="ek-btn-art-replay" id="m-replay" type="button" aria-label="다시 하기">다시 하기</button>'}
+      </div>
+    </div>`;
+    el('m-retry-ack')?.addEventListener('click', () => {
+      bridge.retryResult();
+      showToast('기록 재전송 요청됨');
+    });
+    const repBtn = el('m-replay');
+    if (repBtn && baManaged()) {
+      repBtn.disabled = !(__caseContext.acked && (__caseContext.rematchAllowed || __caseContext.exitAllowed));
     }
-    overlayEl.hidden = true;
-    startLocalEk();
+    repBtn?.addEventListener('click', () => {
+      if (baManaged()) {
+        if (__caseContext.rematchAllowed) __caseControls.rematch();
+        else if (__caseContext.exitAllowed) __caseControls.exit();
+        return;
+      }
+      ekFinaleMatchKey = null;
+      overlayEl.hidden = true;
+      startLocalEk();
+    });
+    if (withFx) {
+      if (meWon) { sfx.win(); try { window.BA_FX?.burst?.('confetti'); } catch (_) {} }
+      else { sfx.bomb(); }
+    }
+  }
+
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const sameAlreadyDone = ekFinaleDone && ekFinaleMatchKey === matchKey;
+  ekFinaleMatchKey = matchKey;
+  if (reduced || sameAlreadyDone) {
+    showFinal(false);
+    return;
+  }
+
+  clearEkFinaleTimers();
+  ekFinaleDone = false;
+  overlayEl.innerHTML = `<div class="ek-modal ek-finale">
+    <div class="ek-finale-head">
+      <span class="ek-finale-badge" id="ekFinaleBadge">폭발 확인 중</span>
+      <button type="button" class="ek-finale-skip" id="ekFinaleSkip">결과 바로 보기</button>
+    </div>
+    <h3>💣 마지막 폭발 고양이!</h3>
+    <div class="ek-finale-step" id="ekFinaleStep">도화선에 불이 붙었습니다…</div>
+    <div class="ek-finale-blast-list" id="ekFinaleBlasts"></div>
+  </div>`;
+  el('ekFinaleSkip')?.addEventListener('click', () => showFinal(false));
+  try { sfx.nope(); } catch (_) {}
+
+  const blastList = el('ekFinaleBlasts');
+  const stepEl = el('ekFinaleStep');
+  const badgeEl = el('ekFinaleBadge');
+  const perBlast = outOrder.length > 0 ? Math.min(800, Math.floor(2100 / outOrder.length)) : 700;
+
+  outOrder.forEach((seat, idx) => {
+    ekFinaleTimers.push(setTimeout(() => {
+      if (ekFinaleDone) return;
+      if (stepEl) stepEl.textContent = `${idx + 1}번째 폭발 발생!`;
+      if (blastList) {
+        const row = document.createElement('div');
+        row.className = 'ek-blast-row';
+        row.innerHTML = `<span>💥 ${ekEsc(nameOf(seat))}${seat === mySeat ? ' (나)' : ''}</span><span>탈락 (#${idx + 1})</span>`;
+        blastList.appendChild(row);
+      }
+      try { sfx.bomb(); } catch (_) {}
+    }, 900 + idx * perBlast));
   });
+
+  ekFinaleTimers.push(setTimeout(() => {
+    if (ekFinaleDone) return;
+    if (badgeEl) badgeEl.textContent = '결과 발표 직전';
+    if (stepEl) {
+      stepEl.classList.add('pulse');
+      stepEl.textContent = '연기 속에서 살아남은 최후의 1인은…';
+    }
+    try { sfx.attack(); } catch (_) {}
+  }, 3450));
+
+  ekFinaleTimers.push(setTimeout(() => {
+    if (ekFinaleDone) return;
+    showFinal(true);
+  }, 4900));
 }
 
 // 기록 / 규칙 / 소리 버튼

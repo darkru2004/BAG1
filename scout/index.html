@@ -1746,6 +1746,88 @@ function s2PaintSelf(el,raw,active){
   object-position: center bottom !important;
   border-radius: 0 !important;
 }
+/* === V2.21 SCOUT FINAL RESULT SEQUENCE === */
+#resultModal.is-finale .modal-card {
+  max-width: 440px;
+  padding: 16px 15px 15px;
+  background: radial-gradient(circle at 50% -10%, rgba(255,214,112,0.22), transparent 55%), linear-gradient(180deg, #351412, #170808);
+  border: 2px solid #e7b857;
+  box-shadow: 0 22px 54px rgba(0,0,0,0.88), 0 0 36px rgba(235,180,68,0.22);
+  position: relative;
+  overflow: hidden;
+}
+#resultModal.is-finale.finale-lose .modal-card {
+  background: radial-gradient(circle at 50% -10%, rgba(120,145,190,0.18), transparent 55%), linear-gradient(180deg, #1f1922, #110d13);
+  border-color: #8b8f9e;
+}
+#resultModal.is-finale.finale-draw .modal-card {
+  background: radial-gradient(circle at 50% -10%, rgba(120,220,195,0.2), transparent 55%), linear-gradient(180deg, #192d2a, #0e1917);
+  border-color: #6fd3b8;
+}
+.sc-finale-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
+}
+.sc-finale-badge {
+  font-size: 11px; font-weight: 800; letter-spacing: 0.06em;
+  color: #ffe39b; background: rgba(231,184,87,0.16); border: 1px solid rgba(231,184,87,0.45);
+  border-radius: 99px; padding: 3px 9px;
+}
+.sc-finale-skip {
+  font-size: 11px; font-weight: 800; color: #f6e7c5;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(255,232,175,0.45);
+  border-radius: 8px; padding: 5px 9px; cursor: pointer;
+}
+.sc-finale-skip:hover { background: rgba(255,255,255,0.2); }
+.sc-finale-spotlight {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 0; margin: 6px 0 8px; opacity: 0; transform: scale(0.92);
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.2);
+}
+.sc-finale-spotlight.show { opacity: 1; transform: scale(1); }
+.sc-finale-portrait {
+  width: 66px; height: 88px; flex: 0 0 66px; border-radius: 8px;
+  border: 2px solid #f2c968; background: linear-gradient(180deg, rgba(66,34,20,0.9), rgba(20,10,8,0.96));
+  overflow: hidden; display: flex; align-items: flex-end; justify-content: center;
+  box-shadow: 0 0 22px rgba(255,216,107,0.42);
+}
+.sc-finale-portrait img {
+  width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block;
+}
+.sc-finale-callout { flex: 1; min-width: 0; text-align: left; }
+.sc-finale-winner-name { font-size: 17px; font-weight: 900; color: #ffe69e; line-height: 1.2; }
+.sc-finale-line { font-size: 12px; color: #f3e4c3; opacity: 0.92; margin-top: 4px; line-height: 1.35; }
+.sc-finale-bars { display: grid; gap: 6px; margin: 10px 0; }
+.sc-finale-row {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 7px; align-items: center;
+  padding: 6px 8px; border-radius: 10px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,220,145,0.2);
+  opacity: 0; transform: translateY(10px);
+  transition: opacity 0.35s ease, transform 0.35s ease, border-color 0.35s ease, background 0.35s ease, box-shadow 0.35s ease;
+}
+.sc-finale-row.show { opacity: 1; transform: translateY(0); }
+.sc-finale-row.is-me { border-color: rgba(111,245,174,0.55); background: rgba(45,112,86,0.24); }
+.sc-finale-row.is-winner {
+  border-color: #ffd86b; background: linear-gradient(90deg, rgba(255,204,76,0.28), rgba(255,204,76,0.08));
+  box-shadow: 0 0 18px rgba(255,204,76,0.3);
+}
+.sc-finale-rank { font-size: 13px; font-weight: 900; color: #ffe4a3; text-align: center; }
+.sc-finale-mid { min-width: 0; }
+.sc-finale-name { font-size: 12px; font-weight: 800; color: #fff5df; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-finale-detail { font-size: 10px; color: #e2cfa8; margin-top: 1px; }
+.sc-finale-track { height: 6px; border-radius: 4px; background: rgba(0,0,0,0.45); overflow: hidden; margin-top: 4px; }
+.sc-finale-fill { height: 100%; width: 0%; border-radius: 4px; background: linear-gradient(90deg, #c9923d, #ffe285); transition: width 0.65s cubic-bezier(0.22, 0.9, 0.3, 1); }
+.sc-finale-row.is-winner .sc-finale-fill { background: linear-gradient(90deg, #ffd464, #fff5be); }
+.sc-finale-score { font-size: 15px; font-weight: 900; color: #ffe69d; font-variant-numeric: tabular-nums; text-align: right; }
+.sc-finale-step {
+  text-align: center; font-size: 12px; font-weight: 700; color: #f8dfa4;
+  min-height: 18px; margin: 4px 0 8px;
+}
+.sc-finale-pulse { animation: scFinalePulse 0.65s ease-in-out infinite alternate; }
+@keyframes scFinalePulse {
+  from { opacity: 0.65; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1.03); }
+}
+#scFinaleTop[hidden], #scFinaleSkip[hidden], #scFinaleStep[hidden], #scFinaleSpotlight[hidden], #scFinaleBars[hidden], #resultModal.is-finale #resultTable[hidden], #resultModal.is-finale #btnNextRound[hidden] { display: none !important; }
 </style>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
@@ -2053,7 +2135,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"scout","nameKo":"스카우트","nameEn":"SCOUT","version":"2.1.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":15,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"scout","nameKo":"스카우트","nameEn":"SCOUT","version":"2.1.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":16,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
 <div class="viewport-shell">
@@ -2197,8 +2279,15 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
     <!-- Round / Final Result Modal -->
     <div class="modal-backdrop hidden" id="resultModal">
       <div class="modal-card">
+        <div class="sc-finale-top" id="scFinaleTop" hidden>
+          <span class="sc-finale-badge" id="scFinaleBadge">최종 집계</span>
+          <button type="button" class="sc-finale-skip" id="scFinaleSkip">결과 바로 보기</button>
+        </div>
         <div class="modal-title" id="resultTitle">라운드 종료</div>
         <div class="modal-sub" id="resultSub"></div>
+        <div class="sc-finale-step" id="scFinaleStep" hidden></div>
+        <div class="sc-finale-spotlight" id="scFinaleSpotlight" hidden></div>
+        <div class="sc-finale-bars" id="scFinaleBars" hidden></div>
         <table class="score-table" id="resultTable"></table>
         <button class="modal-primary" id="btnNextRound">다음 라운드</button>
       </div>
@@ -4499,43 +4588,234 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
     s2SaveActiveMatch();
   }
 
+  let scFinaleTimers = [];
+  let scFinaleMatchKey = null;
+  let scFinaleActive = false;
+  function clearScFinaleTimers() {
+    scFinaleTimers.forEach(t => clearTimeout(t));
+    scFinaleTimers = [];
+    scFinaleActive = false;
+  }
+  function scEscHtml(s) {
+    return String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function scLoseChord() {
+    [330, 293.66, 246.94, 196].forEach((f, i) => {
+      setTimeout(() => sfx.tone(f, 0.28, 'triangle', 0.11, f * 0.96), i * 115);
+    });
+  }
+  function scDrawChord() {
+    [392, 493.88, 587.33, 523.25].forEach((f, i) => {
+      setTimeout(() => sfx.tone(f, 0.24, 'sine', 0.11), i * 95);
+    });
+  }
   function openResultModal() {
     const modal = document.getElementById('resultModal');
     const title = document.getElementById('resultTitle');
     const sub = document.getElementById('resultSub');
     const table = document.getElementById('resultTable');
     const btn = document.getElementById('btnNextRound');
+    const fTop = document.getElementById('scFinaleTop');
+    const fBadge = document.getElementById('scFinaleBadge');
+    const fSkip = document.getElementById('scFinaleSkip');
+    const fStep = document.getElementById('scFinaleStep');
+    const fSpot = document.getElementById('scFinaleSpotlight');
+    const fBars = document.getElementById('scFinaleBars');
 
-    const sorted = state.players.slice().sort((a, b) => b.totalScore - a.totalScore);
-    if (state.matchOver) {
-      title.textContent = `최종 우승: ${sorted[0].name}!`;
-      sub.textContent = `총 ${state.totalRounds}라운드 종료 — ${sorted[0].totalScore}점`;
-      btn.textContent = '다시 플레이';
-    } else {
+    const sorted = state.players.slice().sort((a, b) => b.totalScore - a.totalScore || a.seat - b.seat);
+    if (!state.matchOver) {
+      clearScFinaleTimers();
+      scFinaleMatchKey = null;
+      modal.classList.remove('is-finale', 'finale-lose', 'finale-draw');
+      fTop.hidden = true; fStep.hidden = true; fSpot.hidden = true; fBars.hidden = true;
+      fSpot.classList.remove('show');
+      table.hidden = false;
+      btn.hidden = false;
       const winner = state.players[state.endWinnerSeat];
       title.textContent = `라운드 ${state.round} 종료`;
       sub.textContent = state.endReason === 'empty_hand'
         ? `${winner.name}이(가) 손패를 모두 비웠습니다!`
         : `모두 스카우트! ${winner.name} 손패 감점 면제!`;
       btn.textContent = `라운드 ${state.round + 1} 시작`;
+      btn.disabled = false;
+      table.innerHTML = `
+        <thead><tr><th>플레이어</th><th>획득</th><th>칩</th><th>감점</th><th>이번</th><th>총점</th></tr></thead>
+        <tbody>
+          ${sorted.map(p => `
+            <tr class="${p.isHuman ? 'is-me' : ''}">
+              <td>${scEscHtml(p.name)}</td>
+              <td>+${p.captured}</td>
+              <td>+${p.chips}</td>
+              <td>${p.lastPenalty === 0 ? '0' : '-' + p.lastPenalty}</td>
+              <td><b>${p.lastRoundScore >= 0 ? '+' : ''}${p.lastRoundScore}</b></td>
+              <td><b>${p.totalScore}점</b></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      `;
+      modal.classList.remove('hidden');
+      return;
     }
 
+    // Match over: V2.21 ~5.2s staged stage finale
+    if (isAutoMode) return;
+    const ranking = computeCompetitionRanking(state.players);
+    const rankBySeat = new Map(ranking.map(r => [r.seat, r.rank]));
+    const winners = state.players.filter(p => rankBySeat.get(p.seat) === 1);
+    const isDraw = winners.length > 1;
+    const meWon = winners.some(p => p.seat === mySeat);
+    const matchKey = (__caseContext?.matchId || 'local') + ':' + state.round + ':' + sorted.map(p => p.totalScore).join(',');
+
+    modal.classList.add('is-finale');
+    modal.classList.toggle('finale-draw', isDraw);
+    modal.classList.toggle('finale-lose', !isDraw && !meWon);
+    fTop.hidden = false;
+    fStep.hidden = false;
+    fSpot.hidden = false;
+    fBars.hidden = false;
     table.innerHTML = `
-      <thead><tr><th>플레이어</th><th>획득</th><th>칩</th><th>감점</th><th>이번</th><th>총점</th></tr></thead>
+      <thead><tr><th>순위</th><th>플레이어</th><th>획득</th><th>칩</th><th>감점</th><th>최종</th></tr></thead>
       <tbody>
         ${sorted.map(p => `
-          <tr class="${p.isHuman ? 'is-me' : ''}">
-            <td>${p.name}</td>
+          <tr class="${p.seat === mySeat ? 'is-me' : ''}">
+            <td>${rankBySeat.get(p.seat)}위</td>
+            <td>${scEscHtml(p.name)}</td>
             <td>+${p.captured}</td>
             <td>+${p.chips}</td>
             <td>${p.lastPenalty === 0 ? '0' : '-' + p.lastPenalty}</td>
-            <td><b>${p.lastRoundScore >= 0 ? '+' : ''}${p.lastRoundScore}</b></td>
             <td><b>${p.totalScore}점</b></td>
           </tr>
         `).join('')}
       </tbody>
     `;
+
+    const maxScore = Math.max(1, ...sorted.map(p => Math.max(0, p.totalScore)));
+    const prevOrder = state.players.slice().sort((a, b) => (b.totalScore - b.lastRoundScore) - (a.totalScore - a.lastRoundScore) || a.seat - b.seat);
+    const barPct = v => Math.max(4, Math.min(100, Math.round((Math.max(0, v) / maxScore) * 100)));
+
+    function renderBars(orderList, mode) {
+      fBars.innerHTML = orderList.map(p => {
+        const prev = p.totalScore - p.lastRoundScore;
+        const val = mode === 'prev' ? prev : p.totalScore;
+        const rk = mode === 'final' ? `${rankBySeat.get(p.seat)}위` : '·';
+        const isWin = mode === 'final' && rankBySeat.get(p.seat) === 1;
+        const det = mode === 'prev'
+          ? `이전 누적 ${prev}점`
+          : `이번 ${p.lastRoundScore >= 0 ? '+' : ''}${p.lastRoundScore}점 (획득 +${p.captured} · 칩 +${p.chips} · 감점 ${p.lastPenalty ? '-' + p.lastPenalty : '0'})`;
+        return `<div class="sc-finale-row show ${p.seat === mySeat ? 'is-me' : ''} ${isWin ? 'is-winner' : ''}" data-seat="${p.seat}">
+          <div class="sc-finale-rank">${rk}</div>
+          <div class="sc-finale-mid">
+            <div class="sc-finale-name">${scEscHtml(p.name)}${p.seat === mySeat ? ' (나)' : ''}</div>
+            <div class="sc-finale-detail">${det}</div>
+            <div class="sc-finale-track"><div class="sc-finale-fill" style="width:${barPct(val)}%"></div></div>
+          </div>
+          <div class="sc-finale-score">${val}점</div>
+        </div>`;
+      }).join('');
+    }
+
+    function fillSpotlight() {
+      const lead = winners[0];
+      const expr = isDraw ? 'happy' : 'happy';
+      const pUrl = (lead.char && typeof portraitFor === 'function' ? portraitFor(lead.char, expr) : '') || lead.char?.portrait || lead.standingUrl || '';
+      const aiSpeaker = winners.find(p => p.isBot) || state.players.find(p => p.isBot);
+      let line = '';
+      if (aiSpeaker && window.BADialogue) {
+        const qKey = isDraw ? 'draw' : (rankBySeat.get(aiSpeaker.seat) === 1 ? 'win' : 'lose');
+        try { line = window.BADialogue.say(aiSpeaker.seat, qKey, { actor: aiSpeaker, eventId: 'finale:' + qKey }) || ''; } catch (_) {}
+      }
+      const label = isDraw
+        ? `공동 우승: ${winners.map(w => scEscHtml(w.name)).join(' · ')}`
+        : `${scEscHtml(lead.name)} 우승!`;
+      fSpot.innerHTML = `${pUrl ? `<div class="sc-finale-portrait"><img src="${scEscHtml(pUrl)}" alt="${scEscHtml(lead.name)}" draggable="false"></div>` : ''}
+        <div class="sc-finale-callout">
+          <div class="sc-finale-winner-name">${label}</div>
+          <div class="sc-finale-line">${isDraw ? `최고 점수 ${lead.totalScore}점 동점!` : `총 ${state.totalRounds}라운드 합계 ${lead.totalScore}점`}${line ? `<br>“${scEscHtml(line)}”` : ''}</div>
+        </div>`;
+      fSpot.classList.add('show');
+    }
+
+    function showFinalState(withFx) {
+      clearScFinaleTimers();
+      scFinaleMatchKey = matchKey;
+      fBadge.textContent = isDraw ? '무승부 · 공동 우승' : (meWon ? '최종 승리!' : '경기 종료');
+      fSkip.hidden = true;
+      fStep.classList.remove('sc-finale-pulse');
+      fStep.textContent = isDraw
+        ? `치열한 접전 끝에 ${winners.length}명이 나란히 1위에 올랐습니다!`
+        : (meWon ? '화려한 피날레! 무대의 주인공이 되셨습니다.' : '아쉬운 패배 — 다음 공연에서 설욕해 보세요!');
+      title.textContent = isDraw
+        ? `공동 우승 (${winners[0].totalScore}점)`
+        : `최종 우승: ${winners[0].name}!`;
+      sub.textContent = `총 ${state.totalRounds}라운드 최종 정산 완료`;
+      renderBars(sorted, 'final');
+      fillSpotlight();
+      table.hidden = false;
+      btn.hidden = false;
+      updateScoutResultBtn();
+      if (withFx) {
+        if (isDraw) scDrawChord();
+        else if (meWon) { sfx.win(); try { burst(0.5, 0.34, 60, '#ffe885'); } catch (_) {} }
+        else scLoseChord();
+      }
+    }
+
+    fSkip.onclick = () => showFinalState(false);
+
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || scFinaleMatchKey === matchKey) {
+      showFinalState(false);
+      modal.classList.remove('hidden');
+      return;
+    }
+
+    clearScFinaleTimers();
+    scFinaleActive = true;
+    scFinaleMatchKey = matchKey;
+    fSkip.hidden = false;
+    fBadge.textContent = '최종 집계 중';
+    title.textContent = '마지막 공연 종료!';
+    sub.textContent = `총 ${state.totalRounds}라운드 점수를 집계합니다…`;
+    fStep.classList.remove('sc-finale-pulse');
+    fStep.textContent = '이전 누적 점수를 불러오는 중…';
+    fSpot.classList.remove('show');
+    fSpot.innerHTML = '';
+    table.hidden = true;
+    btn.hidden = true;
+    renderBars(prevOrder, 'prev');
     modal.classList.remove('hidden');
+    sfx.click();
+
+    // 0.9s: reveal round deltas one by one
+    scFinaleTimers.push(setTimeout(() => {
+      if (!scFinaleActive) return;
+      fStep.textContent = '이번 라운드 획득·칩·감점을 반영합니다…';
+      renderBars(prevOrder, 'round');
+      sfx.flip();
+    }, 950));
+
+    // 2.2s: re-sort to final order (dramatic comeback highlight!)
+    scFinaleTimers.push(setTimeout(() => {
+      if (!scFinaleActive) return;
+      fStep.textContent = '순위가 결정되고 있습니다…';
+      renderBars(sorted, 'round');
+      sfx.scout();
+    }, 2250));
+
+    // 3.5s: spotlight silence / anticipation
+    scFinaleTimers.push(setTimeout(() => {
+      if (!scFinaleActive) return;
+      fStep.classList.add('sc-finale-pulse');
+      fStep.textContent = isDraw ? '공동 1위 여부 확인 중…' : '최종 우승자는…';
+      fBadge.textContent = '결과 발표 직전';
+      sfx.tone(220, 0.25, 'triangle', 0.09, 310);
+    }, 3550));
+
+    // 4.75s: big reveal + celebration SFX + portrait + dialogue
+    scFinaleTimers.push(setTimeout(() => {
+      if (!scFinaleActive) return;
+      showFinalState(true);
+    }, 4800));
   }
 
   /* =====================================================================

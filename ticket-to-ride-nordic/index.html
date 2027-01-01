@@ -454,6 +454,78 @@ button.ba-img-btn:disabled { opacity: 0.45 !important; filter: grayscale(0.65) !
     margin: 0 !important;
   }
 }
+/* === V2.21 TICKET TO RIDE NORDIC FINAL RESULT SEQUENCE === */
+#ba-result-banner.is-finale {
+  position: fixed !important; left: 50% !important; top: 50% !important; right: auto !important; bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(94vw, 450px) !important; max-height: 88dvh !important; overflow-y: auto !important;
+  padding: 16px 15px !important; border-radius: 16px !important; z-index: 95 !important;
+  background: radial-gradient(circle at 50% -15%, rgba(110,190,255,0.22), transparent 55%), linear-gradient(180deg, #162638, #0b141e) !important;
+  border: 2px solid #7fc3ef !important;
+  box-shadow: 0 22px 58px rgba(0,0,0,0.86), 0 0 32px rgba(127,195,239,0.24) !important;
+  color: #eef6ff !important;
+}
+#ba-result-banner.is-finale.finale-win {
+  border-color: #ffd369 !important;
+  background: radial-gradient(circle at 50% -15%, rgba(255,212,102,0.24), transparent 55%), linear-gradient(180deg, #24303e, #0d151f) !important;
+}
+#ba-result-banner.is-finale.finale-lose {
+  border-color: #a1a9bd !important;
+  background: radial-gradient(circle at 50% -15%, rgba(130,150,185,0.18), transparent 55%), linear-gradient(180deg, #1b2029, #0d1016) !important;
+}
+.ttr-finale-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ttr-finale-badge {
+  font-size: 11px; font-weight: 800; color: #d8f0ff;
+  background: rgba(127,195,239,0.18); border: 1px solid rgba(127,195,239,0.5);
+  border-radius: 99px; padding: 3px 9px;
+}
+.ttr-finale-skip {
+  font-size: 11px; font-weight: 800; color: #eef6ff;
+  background: rgba(255,255,255,0.12); border: 1px solid rgba(190,224,255,0.45);
+  border-radius: 8px; padding: 5px 9px; cursor: pointer;
+}
+.ttr-finale-step {
+  text-align: center; font-size: 12px; font-weight: 800; color: #bce3ff;
+  min-height: 18px; margin: 4px 0 8px;
+}
+.ttr-finale-step.pulse { animation: ttrFinalePulse 0.55s ease-in-out infinite alternate; }
+@keyframes ttrFinalePulse { from { opacity: 0.6; transform: scale(0.98); } to { opacity: 1; transform: scale(1.03); } }
+.ttr-finale-spot {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+  border-radius: 12px; border: 2px solid #ffd369;
+  background: linear-gradient(90deg, rgba(255,211,105,0.22), rgba(255,211,105,0.06));
+  margin: 6px 0 10px;
+}
+.ttr-finale-portrait {
+  width: 60px; height: 80px; flex: 0 0 60px; border-radius: 8px;
+  border: 2px solid #ffd369; background: #101924; overflow: hidden;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.ttr-finale-portrait img {
+  width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block;
+}
+.ttr-finale-spot-name { font-size: 15.5px; font-weight: 900; color: #ffe7a3; }
+.ttr-finale-spot-sub { font-size: 11px; color: #e2effc; margin-top: 3px; line-height: 1.35; }
+.ttr-f-row {
+  padding: 7px 8px; border-radius: 10px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(155,205,245,0.22);
+}
+.ttr-f-row.is-me { border-color: rgba(111,245,174,0.55); background: rgba(40,115,92,0.22); }
+.ttr-f-row.is-winner { border-color: #ffd369; background: linear-gradient(90deg, rgba(255,211,105,0.22), rgba(255,211,105,0.06)); }
+.ttr-f-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; font-weight: 800; }
+.ttr-f-score { color: #ffe599; font-variant-numeric: tabular-nums; font-size: 15px; }
+.ttr-f-track { height: 6px; border-radius: 4px; background: rgba(0,0,0,0.45); overflow: hidden; margin: 5px 0 4px; }
+.ttr-f-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4f9fd6, #9be0ff); transition: width 0.55s ease; }
+.ttr-f-row.is-winner .ttr-f-fill { background: linear-gradient(90deg, #ffd15c, #fff3ba); }
+.ttr-f-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ttr-f-chip {
+  font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
+  background: rgba(255,255,255,0.09); color: #dcecf9;
+}
+.ttr-f-chip.ok { background: rgba(56,184,122,0.24); color: #9ff7cb; border: 1px solid rgba(90,220,155,0.4); }
+.ttr-f-chip.bad { background: rgba(235,88,72,0.24); color: #ffb9b0; border: 1px solid rgba(255,120,105,0.4); }
+.ttr-f-chip.bonus { background: rgba(255,211,105,0.24); color: #ffe7a1; border: 1px solid rgba(255,211,105,0.5); }
+#ba-result-actions[hidden], #ttrFinaleSkip[hidden], #ttrFinaleSpot[hidden] { display: none !important; }
 </style>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
@@ -761,7 +833,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"ticket-to-ride-nordic","nameKo":"티켓 투 라이드: 북유럽","nameEn":"Ticket to Ride: Nordic Countries","version":"0.10.26","players":{"min":2,"max":3},"leaguePlayers":[2,3],"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"assets/cover.png","protocolVersion":1,"spine":"assets/spine.png","uiRevision":8,"onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"ticket-to-ride-nordic","nameKo":"티켓 투 라이드: 북유럽","nameEn":"Ticket to Ride: Nordic Countries","version":"0.10.26","players":{"min":2,"max":3},"leaguePlayers":[2,3],"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"assets/cover.png","protocolVersion":1,"spine":"assets/spine.png","uiRevision":9,"onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
 <div id="ba-shell">
@@ -5291,17 +5363,225 @@ window.BA_TTR_MODULE = BA_TTR_MODULE;
     return ctx;
   }
 
-  function renderResultBanner(players, ranking) {
+  let ttrFinaleTimers = [];
+  let ttrFinaleMatchKey = null;
+  let ttrFinaleDone = false;
+  function clearTtrFinaleTimers() {
+    ttrFinaleTimers.forEach(t => clearTimeout(t));
+    ttrFinaleTimers = [];
+  }
+  function ttrEsc(s) {
+    return String(s ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function ttrSfx(freqs, dur = 0.16, vol = 0.08, gap = 85, type = 'triangle') {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!window.__ttrFinaleAc) window.__ttrFinaleAc = new AC();
+      const ac = window.__ttrFinaleAc;
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      freqs.forEach((f, i) => {
+        const t0 = ac.currentTime + (i * gap) / 1000;
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, t0);
+        g.gain.setValueAtTime(0.001, t0);
+        g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t0); o.stop(t0 + dur + 0.02);
+      });
+    } catch (_) {}
+  }
+
+  function renderResultBanner(players, ranking, detailResult = null) {
+    if (__caseContext?.mode === 'auto') return;
+    const matchKey = (__caseContext?.matchId || currentMatch?.matchId || 'local') + ':' + ranking.map(r => `${r.seat}=${r.score}`).join(',');
     const list = document.getElementById('ba-result-list');
-    list.innerHTML = '';
-    const sorted = ranking.slice().sort((a, b) => a.rank - b.rank);
-    for (const r of sorted) {
-      const p = players[r.seat];
-      const row = document.createElement('div');
-      row.textContent = `${r.rank}위 · ${p?.name || ('좌석 ' + r.seat)} — ${r.score ?? 0}점`;
-      list.appendChild(row);
+    const titleEl = resultEl.querySelector('h3');
+    const actionsEl = document.getElementById('ba-result-actions');
+    if (ttrFinaleMatchKey === matchKey && !resultEl.hidden) {
+      updateTtrResultBtn();
+      return;
     }
+
+    const mySeat = Number.isInteger(__caseContext?.seat) ? __caseContext.seat : 0;
+    const sortedRanks = ranking.slice().sort((a, b) => a.rank - b.rank || a.seat - b.seat);
+    const rankMap = new Map(sortedRanks.map(r => [r.seat, r.rank]));
+    const detailBySeat = new Map(((detailResult && detailResult.ranking) || []).map(d => [d.player, d]));
+    const winners = sortedRanks.filter(r => r.rank === 1);
+    const isDraw = winners.length > 1;
+    const meWon = winners.some(w => w.seat === mySeat);
+    const maxScore = Math.max(1, ...sortedRanks.map(r => Math.max(0, r.score ?? 0)));
+
+    let headRow = resultEl.querySelector('.ttr-finale-head');
+    if (!headRow) {
+      headRow = document.createElement('div');
+      headRow.className = 'ttr-finale-head';
+      headRow.innerHTML = `<span class="ttr-finale-badge" id="ttrFinaleBadge">최종 정산</span><button type="button" class="ttr-finale-skip" id="ttrFinaleSkip">결과 바로 보기</button>`;
+      resultEl.prepend(headRow);
+    }
+    let stepEl = resultEl.querySelector('#ttrFinaleStep');
+    if (!stepEl) {
+      stepEl = document.createElement('div');
+      stepEl.id = 'ttrFinaleStep';
+      stepEl.className = 'ttr-finale-step';
+      list.before(stepEl);
+    }
+    let spotEl = resultEl.querySelector('#ttrFinaleSpot');
+    if (!spotEl) {
+      spotEl = document.createElement('div');
+      spotEl.id = 'ttrFinaleSpot';
+      spotEl.className = 'ttr-finale-spot';
+      list.before(spotEl);
+    }
+    const badgeEl = resultEl.querySelector('#ttrFinaleBadge');
+    const skipBtn = resultEl.querySelector('#ttrFinaleSkip');
+
+    function rowScoreAt(seat, phase) {
+      const d = detailBySeat.get(seat);
+      const rk = sortedRanks.find(x => x.seat === seat);
+      if (!d) return rk?.score ?? 0;
+      if (phase === 'route') return d.route ?? 0;
+      if (phase === 'tickets') return (d.route ?? 0) + (d.ticketPoints ?? 0);
+      return d.total ?? (rk?.score ?? 0);
+    }
+
+    function renderStageRows(phase) {
+      const order = sortedRanks.slice().sort((a, b) => {
+        if (phase === 'final') return a.rank - b.rank || a.seat - b.seat;
+        return rowScoreAt(b.seat, phase) - rowScoreAt(a.seat, phase) || a.seat - b.seat;
+      });
+      list.innerHTML = order.map(r => {
+        const p = players[r.seat] || {};
+        const d = detailBySeat.get(r.seat);
+        const curScore = rowScoreAt(r.seat, phase);
+        const pct = Math.max(4, Math.min(100, Math.round((Math.max(0, curScore) / maxScore) * 100)));
+        const isWin = phase === 'final' && r.rank === 1;
+        const chips = [];
+        if (d) {
+          chips.push(`<span class="ttr-f-chip">노선 ${d.route ?? 0}</span>`);
+          if (phase !== 'route' && Array.isArray(d.tickets)) {
+            d.tickets.forEach(t => {
+              const ok = !!t.done;
+              chips.push(`<span class="ttr-f-chip ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✕'} ${ok ? '+' : '−'}${t.points}</span>`);
+            });
+          }
+          if ((phase === 'bonus' || phase === 'final') && d.bonus > 0) {
+            chips.push(`<span class="ttr-f-chip bonus">👑 최다 완수 +${d.bonus}</span>`);
+          }
+          if (phase === 'final' && Number.isFinite(d.longest)) {
+            chips.push(`<span class="ttr-f-chip">최장 ${d.longest}칸</span>`);
+          }
+        }
+        return `<div class="ttr-f-row ${r.seat === mySeat ? 'is-me' : ''} ${isWin ? 'is-winner' : ''}">
+          <div class="ttr-f-top">
+            <span>${phase === 'final' ? `${r.rank}위 · ` : ''}${ttrEsc(p.name || ('좌석 ' + r.seat))}${r.seat === mySeat ? ' (나)' : ''}</span>
+            <span class="ttr-f-score">${curScore}점</span>
+          </div>
+          <div class="ttr-f-track"><div class="ttr-f-fill" style="width:${pct}%"></div></div>
+          ${chips.length ? `<div class="ttr-f-chips">${chips.join('')}</div>` : ''}
+        </div>`;
+      }).join('');
+    }
+
+    function fillSpot() {
+      const lead = winners[0];
+      const lp = players[lead.seat] || {};
+      const img = lp.expressions?.happy || lp.portrait || '';
+      const aiSpeaker = winners.map(w => players[w.seat]).find(p => p?.isBot) || players.find(p => p?.isBot);
+      let line = '';
+      if (aiSpeaker && window.BADialogue) {
+        const qKey = isDraw ? 'draw' : (rankMap.get(aiSpeaker.seat) === 1 ? 'win' : 'lose');
+        try { line = window.BADialogue.say(aiSpeaker.seat, qKey, { actor: aiSpeaker, eventId: 'finale:' + qKey }) || ''; } catch (_) {}
+      }
+      const wLabel = isDraw
+        ? `공동 우승: ${winners.map(w => ttrEsc(players[w.seat]?.name || ('좌석 ' + w.seat))).join(' · ')}`
+        : `${ttrEsc(lp.name || ('좌석 ' + lead.seat))} 우승!`;
+      spotEl.hidden = false;
+      spotEl.innerHTML = `${img ? `<div class="ttr-finale-portrait"><img src="${ttrEsc(img)}" alt="${ttrEsc(lp.name || '')}" draggable="false"></div>` : ''}
+        <div style="flex:1;min-width:0;text-align:left">
+          <div class="ttr-finale-spot-name">${wLabel}</div>
+          <div class="ttr-finale-spot-sub">${lead.score ?? 0}점 · 노선/목적지/보너스 합산 완료${line ? `<br>“${ttrEsc(line)}”` : ''}</div>
+        </div>`;
+    }
+
+    function showFinal(withFx) {
+      clearTtrFinaleTimers();
+      ttrFinaleDone = true;
+      resultEl.classList.toggle('finale-win', isDraw || meWon);
+      resultEl.classList.toggle('finale-lose', !isDraw && !meWon);
+      if (skipBtn) skipBtn.hidden = true;
+      if (badgeEl) badgeEl.textContent = isDraw ? '무승부 · 공동 우승' : (meWon ? '최종 승리!' : '경기 종료');
+      if (titleEl) titleEl.textContent = isDraw
+        ? `공동 우승 (${winners[0].score ?? 0}점)`
+        : (meWon ? '🏆 북유럽 여정 최종 승리!' : `운행 종료 · 우승 ${players[winners[0].seat]?.name || ''}`);
+      stepEl.classList.remove('pulse');
+      stepEl.textContent = isDraw
+        ? '동점으로 나란히 1위를 차지했습니다!'
+        : (meWon ? '멋진 노선 설계로 정상을 차지했습니다.' : '다음 열차에서 더 큰 노선을 연결해 보세요!');
+      renderStageRows('final');
+      fillSpot();
+      if (actionsEl) actionsEl.hidden = false;
+      updateTtrResultBtn();
+      if (withFx) {
+        if (isDraw) ttrSfx([392, 493.88, 587.33, 523.25], 0.22, 0.08, 95, 'sine');
+        else if (meWon) ttrSfx([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.24, 0.09, 85, 'triangle');
+        else ttrSfx([330, 293.66, 246.94, 196], 0.24, 0.08, 110, 'triangle');
+      }
+    }
+
+    resultEl.classList.add('is-finale');
+    resultEl.classList.remove('finale-win', 'finale-lose');
+    if (skipBtn) skipBtn.onclick = () => showFinal(false);
     resultEl.hidden = false;
+
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const sameDone = ttrFinaleDone && ttrFinaleMatchKey === matchKey;
+    ttrFinaleMatchKey = matchKey;
+    if (reduced || sameDone) {
+      showFinal(false);
+      return;
+    }
+
+    clearTtrFinaleTimers();
+    ttrFinaleDone = false;
+    if (skipBtn) skipBtn.hidden = false;
+    if (badgeEl) badgeEl.textContent = '최종 정산 중';
+    if (titleEl) titleEl.textContent = '북유럽 열차 운행 종료!';
+    spotEl.hidden = true;
+    spotEl.innerHTML = '';
+    if (actionsEl) actionsEl.hidden = true;
+    stepEl.classList.remove('pulse');
+    stepEl.textContent = '1단계 · 노선 기본 점수를 집계합니다…';
+    renderStageRows('route');
+    ttrSfx([440, 554], 0.12, 0.06, 70, 'triangle');
+
+    ttrFinaleTimers.push(setTimeout(() => {
+      if (ttrFinaleDone) return;
+      stepEl.textContent = '2단계 · 목적지 티켓을 공개합니다! (성공 + / 실패 −)';
+      renderStageRows('tickets');
+      ttrSfx([523, 659, 784], 0.14, 0.07, 85, 'triangle');
+    }, 1500));
+
+    ttrFinaleTimers.push(setTimeout(() => {
+      if (ttrFinaleDone) return;
+      stepEl.textContent = '3단계 · 최다 목적지 완수 보너스를 더합니다…';
+      renderStageRows('bonus');
+      ttrSfx([587, 740, 880], 0.16, 0.08, 75, 'sine');
+    }, 3100));
+
+    ttrFinaleTimers.push(setTimeout(() => {
+      if (ttrFinaleDone) return;
+      if (badgeEl) badgeEl.textContent = '결과 발표 직전';
+      stepEl.classList.add('pulse');
+      stepEl.textContent = isDraw ? '공동 우승 여부를 확인합니다…' : '최종 1위는…';
+      ttrSfx([220, 293], 0.22, 0.07, 130, 'triangle');
+    }, 4100));
+
+    ttrFinaleTimers.push(setTimeout(() => {
+      if (ttrFinaleDone) return;
+      showFinal(true);
+    }, 5250));
   }
 
   function startMatch({ players, seed, resumeState = null, net = null, isAuto = false, matchId = null, isHosted = false, online = !!net }) {
@@ -5531,7 +5811,7 @@ function baManaged() { return !__caseLocalUi && !!__caseContext; }
         if (!__caseEndShown) {
           __caseEndShown = true;
           const res = BA_TTR_MODULE.default.result(v);
-          if (res?.ranking) renderResultBanner(__casePlayers, res.ranking);
+          if (res?.ranking) renderResultBanner(__casePlayers, res.ranking, v.result);
         }
         updateTtrResultBtn();
       }
