@@ -2877,7 +2877,10 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"jaipur","nameKo":"자이푸르","nameEn":"Jaipur","version":"1.0.3","caseVersion":"0.1.1","uiRevision":10,"entry":"index.html","players":{"min":2,"max":2},"supportedPlayers":[2],"leaguePlayers":[2],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"jaipur","nameKo":"자이푸르","nameEn":"Jaipur","version":"1.0.3","caseVersion":"0.1.1","uiRevision":12,"entry":"index.html","players":{"min":2,"max":2},"supportedPlayers":[2],"leaguePlayers":[2],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3"}</script>
+<style>/* Player-inclusive HUD audit repair */
+.jaipur-profile-row{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0}.jaipur-profile-row .opp-ribbon{flex:1 1 0!important;min-width:0!important}.jaipur-profile-row #s2SelfProfile{flex:0 1 45%;min-width:0;max-width:45%;padding:3px 5px;border:1px solid #96723e;border-radius:5px;background:#342219}.jaipur-profile-row #s2SelfProfile.self-turn{border-color:#ffe6a1;box-shadow:0 0 8px #d5a34c}.jaipur-profile-row .s2-self-name{overflow:hidden;text-overflow:ellipsis}
+</style>
 </head>
 <body>
 <div id="app">
@@ -2888,7 +2891,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
     <div class="top-safe-spacer"></div>
 
     <div class="opp-center">
-      <div class="opp-ribbon" id="oppRibbon">
+      <div class="jaipur-profile-row"><span class="s2-self-profile" id="s2SelfProfile"></span><div class="opp-ribbon" id="oppRibbon">
         <img class="bg art" id="panelOppImg" alt="">
         <div class="opp-portrait-mask" id="oppPortraitMask">
           <span class="opp-portrait-fallback" id="oppAvatar">자</span>
@@ -2897,7 +2900,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
           <span class="opp-name" id="oppName">자이푸르 상인</span>
           <span class="opp-badge" id="oppLevel">AI Lv6</span>
         </div>
-      </div>
+      </div></div>
       <div class="opp-hand" id="oppHand"></div>
     </div>
 
@@ -2950,7 +2953,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
   <div class="score-tray-art layer">
     <img class="bg art" id="trayScoreImg" alt="">
     <div class="score-tray-inner">
-      <span class="s2-self-profile" id="s2SelfProfile"></span><div class="my-toks" id="myToks"></div>
+      <div class="my-toks" id="myToks"></div>
       <div class="my-score-meta">
         <div class="my-score-num" id="myScoreNum">0점</div>
         <div class="my-hand-lbl" id="myHandLbl">0/7</div>
@@ -3087,7 +3090,7 @@ function createRoundState(roundNum, starter, seals, rng) {
   const goodTokens = {};
   for (const g of GOODS) goodTokens[g] = INITIAL_GOOD_TOKENS[g].slice();
   const bonusTokens = { 3: shuffle(INITIAL_BONUS_TOKENS[3], rng), 4: shuffle(INITIAL_BONUS_TOKENS[4], rng), 5: shuffle(INITIAL_BONUS_TOKENS[5], rng) };
-  return { round: roundNum, turn: starter, phase: "playing", seals: seals.slice(), deck: shuffled, market, discard: [], goodTokens, bonusTokens, players, lastAction: null, roundSummary: null, winnerSeat: null, revision: 0 };
+  return { round: roundNum, turn: starter, startSeat: starter, phase: "playing", seals: seals.slice(), deck: shuffled, market, discard: [], goodTokens, bonusTokens, players, lastAction: null, roundSummary: null, winnerSeat: null, revision: 0 };
 }
 function getEmptyGoodPileCount(state) {
   let n = 0; for (const g of GOODS) if (state.goodTokens[g].length === 0) n++; return n;
@@ -3210,7 +3213,7 @@ function applyMove(state, seat, move) {
 function viewFor(state, seat) {
   const revealAll = state.phase !== "playing";
   return {
-    round: state.round, turn: state.turn, phase: state.phase, seals: state.seals.slice(),
+    round: state.round, turn: state.turn, startSeat: state.startSeat ?? 0, phase: state.phase, seals: state.seals.slice(),
     deckCount: state.deck.length, market: state.market.slice(),
     goodTokens: Object.fromEntries(GOODS.map(g => [g, state.goodTokens[g].slice()])),
     bonusCounts: { 3: state.bonusTokens[3].length, 4: state.bonusTokens[4].length, 5: state.bonusTokens[5].length },
@@ -3946,6 +3949,9 @@ function render(view) {
     document.getElementById(`mySeal${i}`).innerHTML = i < view.seals[mySeat] ? `<img src=${JSON.stringify(ASSETS.seal_wax)}>` : "";
   }
   const oppRibbon = document.getElementById("oppRibbon");
+  const profileRow = oppRibbon.parentElement;
+  const firstSeat = Number.isInteger(view.startSeat) ? view.startSeat : 0;
+  profileRow.style.flexDirection = mySeat === firstSeat ? 'row' : 'row-reverse';
   oppRibbon.classList.toggle("active-turn", view.phase === "playing" && view.turn === (1 - mySeat));
   document.getElementById("oppName").textContent = oppMeta.name || "상대";
   document.getElementById("oppLevel").textContent = oppMeta.isBot ? `AI Lv${oppMeta.skill || 5}` : "플레이어";

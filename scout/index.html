@@ -2053,7 +2053,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"scout","nameKo":"스카우트","nameEn":"SCOUT","version":"2.1.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":12,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"scout","nameKo":"스카우트","nameEn":"SCOUT","version":"2.1.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":14,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
 <div class="viewport-shell">
@@ -2159,7 +2159,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
 
     <!-- Bottom HUD -->
     <div class="bottom-hud">
-      <div class="hud-item"><span class="s2-self-profile" id="s2SelfProfile"></span><b id="hudScore">0점</b></div>
+      <div class="hud-item"><b id="hudScore">0점</b></div>
       <div class="hud-item"><span class="chip-coin" style="width:12px;height:12px"></span> 칩: <b id="hudChips">×0</b></div>
       <div class="hud-item">⭐ 스카우트&amp;쇼: <b id="hudSS">1/1</b></div>
     </div>
@@ -4171,11 +4171,10 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
         color: isSelf ? '#2f6d58' : '#5e3c2c',
         initial: (p.name || '나').slice(0, 1)
       };
-      const arrow = orderIdx < ordered.length - 1 ? `<span class="turn-flow-arrow" aria-hidden="true">›</span>` : '';
+      const arrow = '';
       return `
         <div class="opp-pod ${isTurn ? 'is-turn' : ''} ${isOwner ? 'is-owner' : ''} ${isSelf ? 'is-self' : ''}" data-seat="${p.seat}" data-order="${orderIdx + 1}">
           <div class="opp-avatar-wrap">
-            <span class="turn-order-num" title="차례 순서 ${orderIdx + 1}번">${orderIdx + 1}</span>
             ${isOwner ? `<span class="owner-crown-tag">쇼주인</span>` : ''}
             ${avatarHTML(avatarChar, p.seat, (state.roundOver ? (state.endWinnerSeat === p.seat ? 'happy' : 'defeated') : (isTurn ? 'thinking' : (p.mood || 'neutral'))))}
           </div>
@@ -4774,7 +4773,8 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
    * ===================================================================== */
   let __caseControls = null, __caseSnapshot = null, __caseContext = null;
   let __caseLastMatch = null, __caseLastRev = -1;
-  function baManaged() { return !!(__caseContext && __caseContext.mode !== 'standalone'); }
+  let __caseLocalUi = false;
+function baManaged() { return !__caseLocalUi && !!__caseContext; }
 
   function scRng(seed) {
     let a = (Number(seed) >>> 0) || 1;
@@ -5285,7 +5285,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
     }
   };
 
-  function caseStandalone(controls) {
+  function caseStandalone(controls) { __caseLocalUi = true;
     __caseControls = controls;
     document.getElementById('setupModal')?.classList.remove('hidden');
   }

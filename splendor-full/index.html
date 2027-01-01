@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>스플렌더 풀확장 — BAS2 CASE</title>
-<script type="application/json" id="ba-case-manifest">{"id":"splendor-full","nameKo":"스플렌더 풀확장","nameEn":"Splendor Full Expansion","version":"1.0.0","caseVersion":"0.1.1","uiRevision":26,"entry":"index.html","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"splendor-full","nameKo":"스플렌더 풀확장","nameEn":"Splendor Full Expansion","version":"1.0.0","caseVersion":"0.1.1","uiRevision":27,"entry":"index.html","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -5341,6 +5341,9 @@ const NOFX = (() => {
 })();
 
 </script>
+<style>/* Player-inclusive HUD audit repair */
+#game>.opp-strip{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible!important}#game>.opp-strip>.opp-chip{min-width:0!important;max-width:none!important;gap:4px!important}#game>.opp-strip>.opp-chip:only-child{grid-column:1/-1}@media(min-width:640px){#game>.opp-strip{display:flex!important}#game>.opp-strip>.opp-chip{flex:1 1 0!important}}
+</style>
 </head>
 <body>
 <main id="game"></main>
@@ -6844,10 +6847,11 @@ const ui = {
     // 2. Opponents Strip (strict rectangular 3:4 portrait + bottom-right score badge)
     const oppStrip = document.createElement('div');
     oppStrip.className = 'opp-strip';
-    s.players.forEach((p, idx) => {
-      if (idx === seat) return;
+    const orderedSeats = Array.from({length:s.players.length}, (_,i)=>(s.firstPlayer+i)%s.players.length);
+    orderedSeats.forEach(idx => {
+      const p = s.players[idx];
       const pInfo = context.players[idx] || {};
-      const name = pInfo.profile?.name || pInfo.character?.name || `상대 ${idx + 1}`;
+      const name = (pInfo.profile?.name || pInfo.character?.name || (idx === seat ? '나' : `상대 ${idx + 1}`)) + (idx === seat && pInfo.profile?.name !== '나' && pInfo.profile?.name ? ' (나)' : '');
       const uri = portraitFor(idx, pInfo);
       const pts = prestige(p);
       const tokTot = p.tok.reduce((a, b2) => a + b2, 0);
@@ -6902,19 +6906,6 @@ const ui = {
     // 3. Turn Banner Ribbon + Post 5-shield strip
     const banWrap = document.createElement('div');
     banWrap.className = 'turn-banner-wrap';
-    const splTo = document.createElement('div');
-    splTo.className = 'spl-turn-order';
-    splTo.setAttribute('aria-label', '차례 순서');
-    s.players.forEach((_, idx) => {
-      const pInfo = context.players[idx] || {};
-      const isMe = idx === seat;
-      const nm = isMe ? '나' : (pInfo.profile?.name || pInfo.character?.name || `상대${idx + 1}`);
-      const chip = document.createElement('span');
-      chip.className = 'spl-to-chip' + (isMe ? ' me' : '') + (idx === s.turn && !s.over ? ' active' : '');
-      chip.textContent = `${idx + 1}.${nm}`;
-      splTo.appendChild(chip);
-    });
-    banWrap.appendChild(splTo);
     const tb = document.createElement('div');
     tb.className = 'turn-banner';
     tb.style.backgroundImage = 'url("' + (ASSETS.turn_banner || '') + '")';

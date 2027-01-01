@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>파라웨이 (Faraway)</title>
-<script type="application/json" id="ba-case-manifest">{"id":"faraway","nameKo":"파라웨이","nameEn":"Faraway","version":"1.6.2","caseVersion":"0.1.1","uiRevision":11,"entry":"index.html","players":{"min":2,"max":7},"supportedPlayers":[2,3,4,5,6,7],"leaguePlayers":[2,3,4,5,6,7],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"faraway","nameKo":"파라웨이","nameEn":"Faraway","version":"1.6.2","caseVersion":"0.1.1","uiRevision":12,"entry":"index.html","players":{"min":2,"max":7},"supportedPlayers":[2,3,4,5,6,7],"leaguePlayers":[2,3,4,5,6,7],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -5235,7 +5235,8 @@ const ui = {
     rowBot.className = 'roster-row-bot';
     roster.appendChild(rowTop);
     if (v.players.length > 3) roster.appendChild(rowBot);
-    v.players.forEach((_, seat) => {
+    const rosterOrder = Array.isArray(v.order) && v.order.length===v.players.length ? v.order : v.players.map((_,seat)=>seat);
+    rosterOrder.forEach((seat, position) => {
       const tb = document.createElement('button');
       tb.type = 'button';
       tb.className = `char-seat ${uiState.inspectSeat === seat ? 'active' : ''}`;
@@ -5246,7 +5247,7 @@ const ui = {
       if (seat === mySeat) {
         tb.innerHTML = `
           ${doneBadge}
-          <img class="char-bust me-icon" data-fwimg="${ART.icon_fame}" alt="">
+          <img class="char-bust ${players[seat]?.profile?.portrait?'':'me-icon'}" data-fwimg="${esc(players[seat]?.profile?.portrait || ch?.img || ART.icon_fame)}" alt="${esc(pName(players, seat))}">
           <span class="char-plate my-plate"><img class="my-tab-img" data-fwimg="${ART.tab_my_ko}" alt="내 탐험"><span class="cp-prog">${renderNum(v.paths[seat].length + '/8', 'g', 8)}</span></span>
         `;
       } else {
@@ -5257,7 +5258,7 @@ const ui = {
         `;
       }
       tb.addEventListener('click', () => { uiState.inspectSeat = seat; ui.render(snapshot, context, controls); });
-      (seat < 3 ? rowTop : rowBot).appendChild(tb);
+      (position < 3 ? rowTop : rowBot).appendChild(tb);
     });
     areaHud.appendChild(roster);
     shell.appendChild(areaHud);

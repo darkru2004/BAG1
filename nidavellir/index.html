@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>니다벨리르 — Board Archive</title>
-<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":13,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":14,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -6136,7 +6136,8 @@ const engine = {
 
     // Player Roster Strip (3:4 Rectangular Standing Portraits — NO CIRCLES!)
     const pCount = view.players.length;
-    const playersHtml = view.players.map((pl, idx) => {
+    const rosterOrder = view.phase === 'resolve_tavern' && order.length === view.players.length ? order : view.players.map((_,idx)=>idx);
+    const playersHtml = rosterOrder.map(idx => { const pl = view.players[idx];
       const meta = ctx.players?.[idx] || {};
       const name = displayNameFor(meta, idx);
       const isMe = idx === mySeat;

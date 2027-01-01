@@ -2411,7 +2411,10 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"century-spice-road","nameKo":"센추리: 향신료의 길","nameEn":"Century: Spice Road","version":"2.3.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":11,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"century-spice-road","nameKo":"센추리: 향신료의 길","nameEn":"Century: Spice Road","version":"2.3.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":13,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<style>/* Player-inclusive HUD audit repair */
+.g-century-spice-road .csr-opps{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;overflow:visible!important}.g-century-spice-road .csr-opps .csr-opp,.g-century-spice-road .csr-opps.csr-many .csr-opp{min-width:0!important;width:auto!important;max-width:none!important;flex:none!important;padding:3px 4px!important;gap:4px!important}.g-century-spice-road .csr-opp-stand{flex:0 0 34px!important;width:34px!important;height:42px!important}.g-century-spice-road .csr-opp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.g-century-spice-road .csr-opp-stat{font-size:9px!important}.g-century-spice-road .csr-opps.csr-many{grid-template-columns:repeat(3,minmax(0,1fr))!important}.g-century-spice-road .csr-opps:not(.csr-many){grid-template-columns:repeat(auto-fit,minmax(90px,1fr))!important}@media(min-width:720px){.g-century-spice-road .csr-opps.csr-many{display:flex!important}.g-century-spice-road .csr-opps .csr-opp,.g-century-spice-road .csr-opps.csr-many .csr-opp{flex:1 1 0!important}}
+</style>
 </head>
 <body>
 <div class="ba-host-bar">
@@ -4752,9 +4755,10 @@ function mount(container, ctx = {}) {
 
   function render() {
     const me = state.players[meSeat];
-    const csrOrder = state.players.map(p => p.seat); const csrOrderHtml = csrOrder.map((st, idx) => { const p = state.players[st]; if (!p) return ""; const isMe = st === meSeat; const isCur = st === state.turn; const nm = isMe ? "나" : p.name; return `<span class="csr-to-chip${isMe ? " me" : ""}${isCur ? " active" : ""}">${idx+1}.${nm}</span>`; }).join(""); headEl.innerHTML = `<div class="csr-title">CENTURY: SPICE ROAD · 센추리: 향신료의 길</div><div class="csr-sub">${state.players.length}인 · R${state.round} · 목표 ${state.targetCards}장</div><div class="csr-turn-order" aria-label="차례 순서">${csrOrderHtml}</div>`;
+    const csrOrder = Array.isArray(state.turnOrder) && state.turnOrder.length === state.players.length ? state.turnOrder : state.players.map(p => p.seat);
+    headEl.innerHTML = `<div class="csr-title">CENTURY: SPICE ROAD · 센추리: 향신료의 길</div><div class="csr-sub">${state.players.length}인 · R${state.round} · 목표 ${state.targetCards}장</div>`;
     oppsEl.classList.toggle('csr-many', state.players.length >= 4);
-    oppsEl.innerHTML = state.players.filter(o=>o.seat!==meSeat).map(o => {
+    oppsEl.innerHTML = csrOrder.map(seat=>state.players[seat]).filter(Boolean).map(o => {
       const moodKey = lastMood[o.seat] || 'neutral';
       const exprMap = { win: 'happy', good: 'happy', bad: 'surprised', loss: 'defeated', think: 'thinking', neutral: 'neutral' };
       const exprKey = exprMap[moodKey] || 'neutral';
@@ -4766,7 +4770,7 @@ function mount(container, ctx = {}) {
         : `<span>${initTxt}</span>`;
       const qKey = state.phase === 'game_over' ? (state.winner === o.seat ? 'win' : 'lose') : (lastMood[o.seat] || 'start');
       const lineTxt = o.isBot ? BADialogue.say(o.seat,qKey,{actor:o,eventId:state.phase==='game_over'?'final':(lastMood[o.seat]||'start')+':'+(lastDialogueEvent[o.seat]||'start')}) : '';
-      return `<div class="csr-opp ${state.turn === o.seat ? 'active' : ''}"><div class="csr-opp-stand" data-char-slot="${o.characterId || ''}" style="background:linear-gradient(180deg, ${o.color || '#6a3e28'} 0%, #24140e 100%);">${standHtml}</div><div class="csr-opp-body"><div class="csr-opp-top"><span class="csr-opp-name">${state.turn === o.seat ? '▸ ' : ''}${o.name}${o.isBot && o.skill ? ` <em style="font-style:normal;font-size:8.5px;opacity:0.85;font-weight:700;">Lv.${o.skill}</em>` : ''}</span><span class="csr-opp-stat">${o.claimed.length}/${state.targetCards}장 금${o.gold} 은${o.silver}</span></div><div class="csr-opp-cubes">${SPICES.map(k => `<span class="csr-opp-cube-chip">${cubeUrls[k] ? `<img class="csr-opp-cube-img" src=${JSON.stringify(cubeUrls[k])} alt="${SPICE_INFO[k].name}" />` : `<i class="csr-dot" style="background:${SPICE_INFO[k].hex};"></i>`}${o.spices[k]}</span>`).join('')}</div>${lineTxt ? `<div class="csr-opp-line">"${lineTxt}"</div>` : ''}</div></div>`;
+      return `<div class="csr-opp ${state.turn === o.seat ? 'active' : ''}" data-seat="${o.seat}"><div class="csr-opp-stand" data-char-slot="${o.characterId || ''}" style="background:linear-gradient(180deg, ${o.color || '#6a3e28'} 0%, #24140e 100%);">${standHtml}</div><div class="csr-opp-body"><div class="csr-opp-top"><span class="csr-opp-name">${state.turn === o.seat ? '▸ ' : ''}${o.name}${o.seat===meSeat?' (나)':''}${o.isBot && o.skill ? ` <em style="font-style:normal;font-size:8.5px;opacity:0.85;font-weight:700;">Lv.${o.skill}</em>` : ''}</span><span class="csr-opp-stat">${o.claimed.length}/${state.targetCards}장 금${o.gold} 은${o.silver}</span></div><div class="csr-opp-cubes">${SPICES.map(k => `<span class="csr-opp-cube-chip">${cubeUrls[k] ? `<img class="csr-opp-cube-img" src=${JSON.stringify(cubeUrls[k])} alt="${SPICE_INFO[k].name}" />` : `<i class="csr-dot" style="background:${SPICE_INFO[k].hex};"></i>`}${o.spices[k]}</span>`).join('')}</div>${lineTxt ? `<div class="csr-opp-line">"${lineTxt}"</div>` : ''}</div></div>`;
     }).join('');
     const cur = state.players[state.turn];
     statusEl.classList.toggle('clickable', state.phase === 'game_over');
@@ -4789,7 +4793,7 @@ function mount(container, ctx = {}) {
       return `<div class="csr-skip-slot ${isTarget ? 'csr-skip-target' : ''}">${list.map(k => cubeUrls[k] ? `<img class="csr-skip-cube-img" src=${JSON.stringify(cubeUrls[k])} alt="${SPICE_INFO[k].name}" />` : `<span class="csr-skip-cube" style="background:${SPICE_INFO[k].hex};"></span>`).join('')}</div>`;
     }).join('');
     const orderHtml = SPICES.map(k => cubeUrls[k] ? `<img src=${JSON.stringify(cubeUrls[k])} alt="${SPICE_INFO[k].name}" />` : `<span style="color:${SPICE_INFO[k].hex};">■</span>`).join('<span class="csr-ord-sep">‹</span>');
-    trayLabel.innerHTML = `<span class="csr-tray-title"><span class="s2-self-profile" id="s2SelfProfile"></span>캐러밴 ${totalSpices(me.spices)}/10</span><span class="csr-order-pill" title="향신료 가치·업그레이드 순서 (오른쪽이 더 비쌈)">${orderHtml}</span><span class="csr-tray-meta">${me.claimed.length}/${state.targetCards}장 · 금${me.gold} 은${me.silver}</span>`;
+    trayLabel.innerHTML = `<span class="csr-tray-title">캐러밴 ${totalSpices(me.spices)}/10</span><span class="csr-order-pill" title="향신료 가치·업그레이드 순서 (오른쪽이 더 비쌈)">${orderHtml}</span><span class="csr-tray-meta">${me.claimed.length}/${state.targetCards}장 · 금${me.gold} 은${me.silver}</span>`;
     s2PaintSelf(trayLabel.querySelector('#s2SelfProfile'),{name:me.name,portrait:playersInput[meSeat]?.portrait},state.turn===meSeat&&state.phase!=='game_over');
     const displaySpices = (activeModal && activeModal.sim) ? activeModal.sim : me.spices;
     const cubes = [];
@@ -5573,7 +5577,8 @@ function burstSparks(x, y, color = '#ffe27a', count = 14) {
   let __caseControls = null, __caseSnapshot = null, __caseContext = null;
   let __caseLastMatch = null, __caseLastRev = -1, __casePlayers = [];
 
-  function baManaged() { return !!(__caseContext && __caseContext.mode !== 'standalone'); }
+  let __caseLocalUi = false;
+function baManaged() { return !__caseLocalUi && !!__caseContext; }
 
   function startLocalCount(n) {
     if (!__caseControls || baManaged()) return;
@@ -5685,7 +5690,7 @@ function burstSparks(x, y, color = '#ffe27a', count = 14) {
     ev.currentTarget.textContent = muted ? '🔇' : '🔊';
   });
 
-  function caseStandalone(controls) {
+  function caseStandalone(controls) { __caseLocalUi = true;
     __caseControls = controls;
     startLocalCount(2);
   }

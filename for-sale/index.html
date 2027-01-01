@@ -3627,7 +3627,10 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"for-sale","nameKo":"포 세일","nameEn":"For Sale","version":"1.1.1","players":{"min":3,"max":6},"leaguePlayers":[3,4,5,6],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":12,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[3,4,5,6],"bgm":"assets/bgm.m4a"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"for-sale","nameKo":"포 세일","nameEn":"For Sale","version":"1.1.1","players":{"min":3,"max":6},"leaguePlayers":[3,4,5,6],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":13,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[3,4,5,6],"bgm":"assets/bgm.m4a"}</script>
+<style>/* Player-inclusive HUD audit repair */
+.rivals-strip .rival-card{min-width:0!important}.rivals-strip .rival-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rivals-strip .rival-meta{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
 </head>
 <body>
   <div class="game-shell">
@@ -3675,7 +3678,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
     <footer class="player-dock">
       <div class="my-info-row">
         <div class="my-hand-label">
-          <span class="s2-self-profile" id="s2SelfProfile"></span><span id="myTrayTitle">내 부동산</span>
+          <span id="myTrayTitle">내 부동산</span>
           <span class="my-checks-pill" id="myChecksPill">수표 0장</span>
         </div>
         <div class="my-wallet-pill" id="myWalletPill">$18,000</div>
@@ -5258,7 +5261,7 @@ function playSfx(type) {
       // Rivals strip
       const strip = $('rivalsStrip');
       strip.className = 'rivals-strip' + (view.count >= 5 ? ' dense' : '');
-      strip.innerHTML = view.players.filter(p => p.seat !== humanSeat).map((p) => {
+      strip.innerHTML = (Array.isArray(view.turnOrder) && view.turnOrder.length === view.players.length ? view.turnOrder.map(st => view.players[st]) : view.players).map((p) => {
         const r = ROSTER[p.seat] || DEFAULT_ROSTER[p.seat % DEFAULT_ROSTER.length];
         const isTurn = (view.phase === 'hire' || view.phase === 'buy') && view.turnSeat === p.seat;
         const walletTxt = p.coins === null ? '?' : `${p.coins}`;
@@ -5280,9 +5283,9 @@ function playSfx(type) {
           const m = getAdvisorMeta(n);
           return `<span class="adv-chip ${m.color}" title="${m.name}: ${m.short}">${m.name[0]}${n}</span>`;
         }).join('');
-        return `<div class="rival-card ${isTurn ? 'active-turn' : ''} ${(view.phase==='hire'||(view.phase==='buy'&&view.mode==='base'))&&p.passed ? 'passed' : ''} ${view.phase==='sell'&&p.hasSubmitted ? 'submitted' : ''}">
+        return `<div data-seat="${p.seat}" class="rival-card ${isTurn ? 'active-turn' : ''} ${(view.phase==='hire'||(view.phase==='buy'&&view.mode==='base'))&&p.passed ? 'passed' : ''} ${view.phase==='sell'&&p.hasSubmitted ? 'submitted' : ''}">
           <div class="rival-stand-slot">${(() => { const pUrl = getPortraitForExpr(p.seat, isTurn ? 'thinking' : (p.passed ? 'surprised' : rivalExpressions[p.seat])); return pUrl ? `<img class="rival-stand-img" src=${JSON.stringify(pUrl)} alt="${r.name}" draggable="false" />` : `<div class="rival-stand-fallback">${r.icon}</div>`; })()}<span class="rival-wallet-badge">${walletTxt}</span></div>
-          <div class="rival-name">${r.name}${r.isHuman ? '' : ` <span class="rival-lv-pill">Lv.${r.skill || setupSkill}</span>`}</div>
+          <div class="rival-name">${r.name}${p.seat===humanSeat && r.name!=='나'?' (나)':''}${r.isHuman ? '' : ` <span class="rival-lv-pill">Lv.${r.skill || setupSkill}</span>`}</div>
           <div class="rival-meta">${view.mode==='advisors'&&view.phase==='hire' ? `고문 ${p.advisorHandCount}` : `부동산 ${p.propertyCount}`} · 수표 ${p.checkCount}</div>
           ${chips ? `<div class="rival-adv-chips">${chips}</div>` : ''}
           ${pill}
@@ -5785,8 +5788,7 @@ function playSfx(type) {
     let lastDealKey = '';
     function seatAnchorEl(seat) {
       if (seat === humanSeat) return $('myWalletPill') || document.querySelector('.player-dock');
-      const cards = document.querySelectorAll('#rivalsStrip .rival-card');
-      return cards[seat - 1] || document.querySelector('#rivalsStrip');
+      return document.querySelector(`#rivalsStrip .rival-card[data-seat="${seat}"]`) || document.querySelector('#rivalsStrip');
     }
     function spawnCoinFlight(fromEl, toEl, count = 3) {
       const layer = $('fxLayer'); const shell = document.querySelector('.game-shell');
@@ -5985,7 +5987,8 @@ function playSfx(type) {
     let __caseControls = null, __caseSnapshot = null, __caseContext = null;
     let __caseLastMatch = null, __caseLastRev = -1, __caseResultShown = false;
 
-    function baManaged() { return !!(__caseContext && __caseContext.mode !== 'standalone'); }
+    let __caseLocalUi = false;
+function baManaged() { return !__caseLocalUi && !!__caseContext; }
 
     function buildBas2Ranking(st) {
       if (!st || !st.result || !Array.isArray(st.result.ranking)) return [];
@@ -6199,7 +6202,7 @@ function playSfx(type) {
       }
     };
 
-    function caseStandalone(controls) {
+    function caseStandalone(controls) { __caseLocalUi = true;
       __caseControls = controls;
       syncSetupModalUI();
       $('setupModal')?.classList.remove('hidden');

@@ -481,10 +481,13 @@ html, body {
 }
 .lm-to-chip.out { opacity: 0.48; text-decoration: line-through; }
 </style>
+<style>/* Player-inclusive HUD audit repair */
+.lm-seats.count-6{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center;align-items:start;gap:clamp(3px,1dvh,9px) 8px;max-width:min(96vw,480px);padding-top:4px}.lm-seats.count-6 .lm-seat{width:clamp(66px,21vw,106px)}@media(min-width:700px) and (orientation:landscape){.lm-seats.count-6{display:flex;flex-wrap:nowrap;max-width:96vw;gap:8px}.lm-seats.count-6 .lm-seat{width:clamp(58px,11vw,108px)}}
+</style>
 </head>
 <body>
 <div id="game"></div>
-<script type="application/json" id="ba-case-manifest">{"id":"lama","nameKo":"라마","nameEn":"L.A.M.A.","version":"2.0.0","caseVersion":"0.1.1","uiRevision":15,"entry":"index.html","players":{"min":2,"max":6},"supportedPlayers":[2,3,4,5,6],"leaguePlayers":[2,3,4,5,6],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"lama","nameKo":"라마","nameEn":"L.A.M.A.","version":"2.0.0","caseVersion":"0.1.1","uiRevision":16,"entry":"index.html","players":{"min":2,"max":6},"supportedPlayers":[2,3,4,5,6],"leaguePlayers":[2,3,4,5,6],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -3251,7 +3254,8 @@ const ui = {
     const arena = el('div', 'lm-arena' + (v.settlement ? ' is-settle' : ''));
 
     // Opponent seats
-    const oppSeats = players.filter(p => p.seat !== mySeat);
+    const seatOrder = Array.isArray(v.turnOrder) && v.turnOrder.length === players.length ? v.turnOrder : players.map(p => p.seat);
+    const oppSeats = seatOrder.map(st => players.find(p => p.seat === st)).filter(Boolean);
     const seatsEl = el('section', `lm-seats count-${oppSeats.length}`);
     for (const p of oppSeats) {
       const i = p.seat, isTurn = v.phase === 'play' && v.turn === i, isOut = v.out[i];
@@ -3513,20 +3517,7 @@ const ui = {
       bottomEl = me;
     }
 
-    const lmOrder = Array.isArray(v.turnOrder) && v.turnOrder.length === players.length ? v.turnOrder : players.map(p => p.seat);
-    const lmStrip = el('div', 'lm-turn-order');
-    lmStrip.setAttribute('aria-label', '차례 순서');
-    lmOrder.forEach((st, idx) => {
-      const pp = players.find(x => x.seat === st);
-      if (!pp) return;
-      const isMe = st === mySeat;
-      const isCur = v.phase === 'play' && v.turn === st;
-      const isOut = !!v.out[st];
-      const chip = el('span', 'lm-to-chip' + (isMe ? ' me' : '') + (isCur ? ' active' : '') + (isOut ? ' out' : ''));
-      chip.textContent = `${idx + 1}.${isMe ? '나' : (pp.character?.name || pp.profile?.name || pp.name || `P${st + 1}`)}`;
-      lmStrip.append(chip);
-    });
-    arena.append(lmStrip, seatsEl, table, bottomEl);
+    arena.append(seatsEl, table, bottomEl);
     shell.append(header, arena);
     materialOff();
     root.replaceChildren(shell);

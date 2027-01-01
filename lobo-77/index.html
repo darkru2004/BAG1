@@ -2737,7 +2737,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"lobo-77","nameKo":"로보 77","nameEn":"Lobo 77","version":"1.0.1","players":{"min":2,"max":8},"leaguePlayers":[2,8],"onlinePlayers":{"min":2,"max":4},"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"cover.png","spine":"spine.png","protocolVersion":1,"options":{"quickEnd":{"type":"boolean","default":false,"label":"빠른 종료 (첫 실제 탈락 시)"}},"relayId":"s2-lobo-77","s1FrozenRef":"f07157073b7d38f3bbbe1a806d3bb2f57a0bf24e","onlineBots":true,"uiRevision":6,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5,6,7,8],"bgm":"bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"lobo-77","nameKo":"로보 77","nameEn":"Lobo 77","version":"1.0.1","players":{"min":2,"max":8},"leaguePlayers":[2,8],"onlinePlayers":{"min":2,"max":4},"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"cover.png","spine":"spine.png","protocolVersion":1,"options":{"quickEnd":{"type":"boolean","default":false,"label":"빠른 종료 (첫 실제 탈락 시)"}},"relayId":"s2-lobo-77","s1FrozenRef":"f07157073b7d38f3bbbe1a806d3bb2f57a0bf24e","onlineBots":true,"uiRevision":8,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5,6,7,8],"bgm":"bgm.mp3"}</script>
 </head>
 <body>
 <div id="viewport">
@@ -3350,7 +3350,8 @@ const fxRng = mulberry32(987654321);
 let matchMeta = { matchId: null, startedAt: Date.now(), mode: "play", isOnline: false, mySeat: 0, hostSeat: 0, revision: 0 };
 let __caseControls = null, __caseSnapshot = null, __caseContext = null;
 let __caseLastMatch = null, __caseLastRev = -1, __caseEndShown = false;
-function baManaged() { return !!(__caseContext && __caseContext.mode !== "standalone"); }
+let __caseLocalUi = false;
+function baManaged() { return !__caseLocalUi && !!__caseContext; }
 function sendEnvelope() { return false; }
 function netSend() {}
 function broadcastSnapshots() {}
@@ -3440,13 +3441,10 @@ function renderLoopArrows() {
   if (!stageRect.width || !stageRect.height) return;
 
   // Build ordered CLOSED LOOP of all N seats: [human (mySeat), opp1, opp2, ..., oppK]
-  const orderSeats = [matchMeta.mySeat];
-  for (let k = 1; k < state.n; k++) orderSeats.push((matchMeta.mySeat + k) % state.n);
+  const orderSeats = Array.isArray(state.turnOrder) && state.turnOrder.length === state.n ? state.turnOrder.slice() : Array.from({length:state.n},(_,i)=>i);
 
   const pts = orderSeats.map(seat => {
-    const el = seat === matchMeta.mySeat
-      ? document.getElementById("human-avatar")
-      : document.querySelector(`.opp-seat[data-seat="${seat}"] .opp-avatar-wrap`);
+    const el = document.querySelector(`.opp-seat[data-seat="${seat}"] .opp-avatar-wrap`);
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return {
@@ -3513,8 +3511,7 @@ function render() {
   document.getElementById("round-badge").textContent = `R${state.round} · ${cfg.quickEnd ? "빠른종료" : "클래식"}`;
 
   // Clean ALL-SEAT (up to 8, including human "나") top grid: 4+4 clockwise loop
-  const allSeats = [];
-  for (let k = 0; k < state.n; k++) allSeats.push((mySeat + k) % state.n);
+  const allSeats = Array.isArray(state.turnOrder) && state.turnOrder.length === state.n ? state.turnOrder.slice() : Array.from({length:state.n},(_,i)=>i);
   const gridCoords = (count) => {
     if (isTabletLandscape()) {
       const pad = 7, span = 100 - pad * 2;
@@ -3898,7 +3895,7 @@ const caseUi = {
   }
 };
 
-function caseStandalone(controls) {
+function caseStandalone(controls) { __caseLocalUi = true;
   __caseControls = controls;
   startNewMatch({ playerCount: 4, quickEnd: false });
 }

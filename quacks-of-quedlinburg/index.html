@@ -1087,7 +1087,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"quacks-of-quedlinburg","nameKo":"돌팔이 약장수들","nameEn":"The Quacks of Quedlinburg","version":"1.0.1","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"uiRevision":6,"cover":"assets/cover.png","spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"quacks-of-quedlinburg","nameKo":"돌팔이 약장수들","nameEn":"The Quacks of Quedlinburg","version":"1.0.1","players":{"min":2,"max":4},"supportedPlayers":[2,3,4],"leaguePlayers":[2,3,4],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"uiRevision":8,"cover":"assets/cover.png","spine":"assets/spine.png","caseVersion":"0.1.1","entry":"index.html","bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
   <div class="bot-bubble" id="botBubble" aria-live="polite"><span class="bb-name" id="bbName"></span><span class="bb-text" id="bbText"></span></div>
@@ -5211,7 +5211,8 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
     // === BAS2 CASE 0.1.1 ENGINE & UI ===
     let __caseControls = null, __caseSnapshot = null, __caseContext = null;
     let __caseLastMatch = null, __caseLastRev = -1, __caseEndShown = false;
-    function baManaged() { return !!(__caseContext && __caseContext.mode !== 'standalone'); }
+    let __caseLocalUi = false;
+function baManaged() { return !__caseLocalUi && !!__caseContext; }
 
     function expandBagFromCounts(counts) {
       const out = [];
@@ -5525,7 +5526,7 @@ function runAutoMatch({ seed = 1, players = [], options = {} }) {
     try { boardDrag = new BoardDrag({ container: $('cauldronWrap') }); } catch {}
     window.addEventListener('resize', () => render());
 
-    function caseStandalone(controls) {
+    function caseStandalone(controls) { __caseLocalUi = true;
       __caseControls = controls;
       startPreviewMatch();
     }
