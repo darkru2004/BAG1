@@ -21,7 +21,7 @@
   "cover": "assets/cover.png",
   "protocolVersion": 1,
   "networkVersion": 1,
-  "uiRevision": 8,
+  "uiRevision": 9,
   "spine": "assets/spine.png",
   "onlineBots": true,
   "caseVersion": "0.1.1",

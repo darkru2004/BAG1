@@ -933,7 +933,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"cartographers","nameKo":"지도제작자들","nameEn":"Cartographers","version":"1.0.2","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":8,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"cartographers","nameKo":"지도제작자들","nameEn":"Cartographers","version":"1.0.2","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":9,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
 <div id="app">
@@ -2818,10 +2818,12 @@ function confirmMove(explicitAnchor = null) {
   const available = state.isFallback ? PLAYABLE_TERRAINS : card.terrains;
   const terrain = state.noPlacement ? TERRAINS.MONSTER : isAmbush ? TERRAINS.MONSTER : (available.includes(state.terrain) ? state.terrain : available[0]);
   const coin = (!isAmbush && !state.isFallback && !state.noPlacement) ? !!card.shapes[state.shapeIndex]?.coin : false;
-  const ok = __caseControls.submit({ action: { coords: abs, terrain, coin }, revision: __caseSnapshot.revision });
+  const submittedRevision = __caseSnapshot.revision;
+  const ok = __caseControls.submit({ action: { coords: abs, terrain, coin }, revision: submittedRevision });
   if (ok) {
     lastPlacedCells = new Set(abs.map(([r, c]) => r * 11 + c));
-    netSubmittedMyTurn = true;
+    // Local/host submission may synchronously advance to a new card. Never overwrite its newer snapshot.
+    netSubmittedMyTurn = __caseSnapshot.revision === submittedRevision || netSubmittedSeats.includes(netSeat);
     selectedAnchor = null;
     render();
   }
@@ -3486,7 +3488,7 @@ document.getElementById('btnStart').onclick = () => {
   const diff = document.querySelector('#optDiff .seg-btn.active')?.dataset.val || 'normal';
   const sk = diff === 'easy' ? 3 : diff === 'hard' ? 9 : 6;
   const players = Array.from({ length: count }, (_, i) => i === 0
-    ? { seat: 0, type: 'human', name: '나' }
+    ? { seat: 0, type: 'human', profile: { name: '나', portrait: null } }
     : { seat: i, type: 'ai', character: { id: DEFAULT_AI_POOL[(i - 1) % DEFAULT_AI_POOL.length]?.id || 'ai-' + i, name: (DEFAULT_AI_POOL[(i - 1) % DEFAULT_AI_POOL.length]?.name || ('AI ' + i)), portrait: DEFAULT_AI_POOL[(i - 1) % DEFAULT_AI_POOL.length]?.portrait, skill: sk, traits: { aggression: 5, risk: 5, patience: 5 } } });
   document.getElementById('setupModal').classList.remove('show');
   __caseControls.startLocal({
