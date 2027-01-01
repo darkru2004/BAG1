@@ -2053,7 +2053,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"scout","nameKo":"스카우트","nameEn":"SCOUT","version":"2.1.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":14,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"scout","nameKo":"스카우트","nameEn":"SCOUT","version":"2.1.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":15,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
 </head>
 <body>
 <div class="viewport-shell">
@@ -2293,7 +2293,7 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
     const ticketSrc = artSlot('token', 2);
     if (ticketSrc) {
       document.querySelectorAll('.bottom-hud .hud-item').forEach(el => {
-        if (el.textContent.includes('내 점수') && !el.querySelector('#s2SelfProfile')) {
+        if (el.textContent.includes('내 점수') && !el.querySelector('.ticket-icon-wrap')) {
           el.innerHTML = `<span class="ticket-icon-wrap"><img class="ticket-icon-img" src=${JSON.stringify(ticketSrc)} alt="" draggable="false" /></span> 내 점수: <b id="hudScore">0점</b>`;
         }
       });
@@ -4484,7 +4484,6 @@ return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,att
       _rootEl.setAttribute('data-legal-show-range', _showsNow.length ? `${_showsNow[0].start}-${_showsNow[0].end}` : '');
     }
     document.getElementById('roundPill').textContent = `라운드 ${state.round}/${state.totalRounds}`;
-    s2PaintSelf(document.getElementById('s2SelfProfile'),{name:me.name,portrait:me.char?.portrait||me.standingUrl},state.turnSeat===mySeat&&!state.roundOver);
     document.getElementById('hudScore').textContent = `${me.totalScore}점`;
     document.getElementById('hudChips').textContent = `×${me.chips}`;
     document.getElementById('hudSS').textContent = state.playerCount === 2 ? '미사용' : (me.ssAvailable ? '1/1' : '0/1');

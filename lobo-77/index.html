@@ -197,7 +197,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
     40% { transform: scale(1.18) translateY(-4px); }
   }
   .opp-avatar-wrap {
-    position: relative; width: 56px; height: 56px; border-radius: 50%;
+    position: relative; width: 50px; height: 66px; border-radius: 7px;
     border: 3px solid #eac46b; background: #261b15; overflow: hidden;
     box-shadow: 0 4px 10px rgba(0,0,0,0.45);
     transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
@@ -211,7 +211,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
     border-color: #ffad42;
     box-shadow: 0 0 0 4px rgba(255,173,66,0.5), 0 0 22px rgba(255,173,66,0.95);
   }
-  .opp-avatar-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+  .opp-avatar-wrap img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block; }
   .opp-name {
     margin-top: -6px; z-index: 3;
     background: rgba(24, 18, 15, 0.92); border: 1.5px solid rgba(238, 198, 108, 0.85);
@@ -319,11 +319,11 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
     box-shadow: 0 0 0 3px rgba(111,245,174,0.38), 0 8px 24px rgba(0,0,0,0.6);
   }
   #human-avatar {
-    width: 56px; height: 56px; flex-shrink: 0; border-radius: 50%;
+    width: 48px; height: 64px; flex-shrink: 0; border-radius: 7px;
     border: 2.5px solid #eac46b; background: #261b15; overflow: hidden;
   }
   #human-bar.active #human-avatar { border-color: #6ff5ae; }
-  #human-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+  #human-avatar img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block; }
   #human-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
   #human-row1 { display: flex; align-items: center; gap: 8px; }
   #human-name { font-size: 14px; font-weight: 800; color: #fff6e0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -383,7 +383,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
     display: flex; align-items: center; justify-content: center;
   }
   #human-avatar { position: relative; overflow: visible; }
-  #human-avatar img.portrait-clip { border-radius: 50%; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+  #human-avatar img.portrait-clip { border-radius: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
   #loop-arrows-layer { position: absolute; inset: 0; pointer-events: none; z-index: 9; }
 
   /* V1.16 Tablet Portrait (750x1200 ratio) */
@@ -2737,7 +2737,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"lobo-77","nameKo":"로보 77","nameEn":"Lobo 77","version":"1.0.1","players":{"min":2,"max":8},"leaguePlayers":[2,8],"onlinePlayers":{"min":2,"max":4},"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"cover.png","spine":"spine.png","protocolVersion":1,"options":{"quickEnd":{"type":"boolean","default":false,"label":"빠른 종료 (첫 실제 탈락 시)"}},"relayId":"s2-lobo-77","s1FrozenRef":"f07157073b7d38f3bbbe1a806d3bb2f57a0bf24e","onlineBots":true,"uiRevision":8,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5,6,7,8],"bgm":"bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"lobo-77","nameKo":"로보 77","nameEn":"Lobo 77","version":"1.0.1","players":{"min":2,"max":8},"leaguePlayers":[2,8],"onlinePlayers":{"min":2,"max":4},"modes":["competitive","auto","multiplayer"],"networkVersion":1,"cover":"cover.png","spine":"spine.png","protocolVersion":1,"options":{"quickEnd":{"type":"boolean","default":false,"label":"빠른 종료 (첫 실제 탈락 시)"}},"relayId":"s2-lobo-77","s1FrozenRef":"f07157073b7d38f3bbbe1a806d3bb2f57a0bf24e","onlineBots":true,"uiRevision":9,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5,6,7,8],"bgm":"bgm.mp3"}</script>
 </head>
 <body>
 <div id="viewport">

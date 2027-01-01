@@ -2411,7 +2411,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"century-spice-road","nameKo":"센추리: 향신료의 길","nameEn":"Century: Spice Road","version":"2.3.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":13,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"century-spice-road","nameKo":"센추리: 향신료의 길","nameEn":"Century: Spice Road","version":"2.3.1","players":{"min":2,"max":5},"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":14,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[2,3,4,5],"bgm":"assets/bgm.mp3"}</script>
 <style>/* Player-inclusive HUD audit repair */
 .g-century-spice-road .csr-opps{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:4px;overflow:visible!important}.g-century-spice-road .csr-opps .csr-opp,.g-century-spice-road .csr-opps.csr-many .csr-opp{min-width:0!important;width:auto!important;max-width:none!important;flex:none!important;padding:3px 4px!important;gap:4px!important}.g-century-spice-road .csr-opp-stand{flex:0 0 34px!important;width:34px!important;height:42px!important}.g-century-spice-road .csr-opp-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.g-century-spice-road .csr-opp-stat{font-size:9px!important}.g-century-spice-road .csr-opps.csr-many{grid-template-columns:repeat(3,minmax(0,1fr))!important}.g-century-spice-road .csr-opps:not(.csr-many){grid-template-columns:repeat(auto-fit,minmax(90px,1fr))!important}@media(min-width:720px){.g-century-spice-road .csr-opps.csr-many{display:flex!important}.g-century-spice-road .csr-opps .csr-opp,.g-century-spice-road .csr-opps.csr-many .csr-opp{flex:1 1 0!important}}
 </style>
@@ -4794,7 +4794,6 @@ function mount(container, ctx = {}) {
     }).join('');
     const orderHtml = SPICES.map(k => cubeUrls[k] ? `<img src=${JSON.stringify(cubeUrls[k])} alt="${SPICE_INFO[k].name}" />` : `<span style="color:${SPICE_INFO[k].hex};">■</span>`).join('<span class="csr-ord-sep">‹</span>');
     trayLabel.innerHTML = `<span class="csr-tray-title">캐러밴 ${totalSpices(me.spices)}/10</span><span class="csr-order-pill" title="향신료 가치·업그레이드 순서 (오른쪽이 더 비쌈)">${orderHtml}</span><span class="csr-tray-meta">${me.claimed.length}/${state.targetCards}장 · 금${me.gold} 은${me.silver}</span>`;
-    s2PaintSelf(trayLabel.querySelector('#s2SelfProfile'),{name:me.name,portrait:playersInput[meSeat]?.portrait},state.turn===meSeat&&state.phase!=='game_over');
     const displaySpices = (activeModal && activeModal.sim) ? activeModal.sim : me.spices;
     const cubes = [];
     for (const k of SPICES) for (let i = 0; i < (displaySpices[k] || 0); i++) cubes.push(k);

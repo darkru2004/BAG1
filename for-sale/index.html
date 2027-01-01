@@ -142,7 +142,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
     .rival-card.passed { opacity: 0.56; filter: grayscale(0.2); }
     .rival-card.submitted { border-color: #49d49d; box-shadow: 0 0 10px rgba(73,212,157,0.35); }
     .rival-avatar-wrap {
-      position: relative; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--brass-mid);
+      position: relative; width: 34px; height: 45px; border-radius: 6px; border: 1.5px solid var(--brass-mid);
       display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800;
     }
     .rivals-strip.dense .rival-avatar-wrap { width: 26px; height: 26px; font-size: 12px; }
@@ -3627,7 +3627,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"for-sale","nameKo":"포 세일","nameEn":"For Sale","version":"1.1.1","players":{"min":3,"max":6},"leaguePlayers":[3,4,5,6],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":13,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[3,4,5,6],"bgm":"assets/bgm.m4a"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"for-sale","nameKo":"포 세일","nameEn":"For Sale","version":"1.1.1","players":{"min":3,"max":6},"leaguePlayers":[3,4,5,6],"modes":["competitive","auto","multiplayer"],"cover":"assets/cover.png","protocolVersion":1,"networkVersion":1,"uiRevision":14,"spine":"assets/spine.png","onlineBots":true,"caseVersion":"0.1.1","entry":"index.html","supportedPlayers":[3,4,5,6],"bgm":"assets/bgm.m4a"}</script>
 <style>/* Player-inclusive HUD audit repair */
 .rivals-strip .rival-card{min-width:0!important}.rivals-strip .rival-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rivals-strip .rival-meta{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>

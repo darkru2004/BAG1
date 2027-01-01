@@ -348,21 +348,22 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
     sizes = meta.get('leaguePlayers') or [meta['players']['min']]
     if not full:
         sizes = sizes[:1]
-    p = browser.new_page()
-    p.on('pageerror', lambda e: errors.append(f'{gid} auto pageerror: {e}'))
-    p.goto(base + '/', wait_until='domcontentloaded')
-    p.evaluate(f"""() => {{
-        window.msgs = [];
-        window.addEventListener('message', e => window.msgs.push(e.data));
-        const f = document.createElement('iframe');
-        f.id = 'runner'; f.src = '/{gid}/index.html';
-        document.body.append(f);
-    }}""")
-    p.wait_for_function("() => msgs.some(m => m && m.type === 'READY')", timeout=10000)
-    ready = p.evaluate("() => msgs.find(m => m && m.type === 'READY')")
-    if 'multiplayer' in meta.get('modes', []) and ready.get('payload', {}).get('networkVersion') != 1:
-        errors.append(f'{gid}: READY missing networkVersion:1')
-    for n in sizes:
+    for idx, n in enumerate(sizes):
+        p = browser.new_page()
+        p.on('pageerror', lambda e: errors.append(f'{gid} auto {n}P pageerror: {e}'))
+        p.goto(base + '/', wait_until='domcontentloaded')
+        p.evaluate(f"""() => {{
+            window.msgs = [];
+            window.addEventListener('message', e => window.msgs.push(e.data));
+            const f = document.createElement('iframe');
+            f.id = 'runner'; f.src = '/{gid}/index.html';
+            document.body.append(f);
+        }}""")
+        p.wait_for_function("() => msgs.some(m => m && m.type === 'READY')", timeout=10000)
+        if idx == 0:
+            ready = p.evaluate("() => msgs.find(m => m && m.type === 'READY')")
+            if 'multiplayer' in meta.get('modes', []) and ready.get('payload', {}).get('networkVersion') != 1:
+                errors.append(f'{gid}: READY missing networkVersion:1')
         mid = f'smoke-auto-{gid}-{n}'
         payload = {
             'matchId': mid, 'gameId': gid, 'gameVersion': ver, 'mode': 'auto', 'seed': 42 + n,
@@ -380,7 +381,7 @@ def check_game(browser, base: str, gdir: Path, full: bool) -> list[str]:
         if gid in DIALOGUE_GAMES and p.frame_locator('#runner').locator('[data-ba-dialogue]').count():
             errors.append(f'{gid}: dialogue visible during auto mode')
         p.evaluate("id => document.querySelector('#runner').contentWindow.postMessage({type:'ACK',protocolVersion:1,payload:{matchId:id}}, location.origin)", mid)
-    p.close()
+        p.close()
 
     # 2. Multiplayer snapshot, no-leak, no-AI-send, spoof guard & reconnect sync
     if 'multiplayer' in meta.get('modes', []):

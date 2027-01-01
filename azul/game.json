@@ -31,7 +31,7 @@
   ],
   "notes": "BAS2 postMessage V1 + online multiplayer V1 (host-authoritative). Bot profile PNG enlarged without circular frame.",
   "onlineBots": true,
-  "uiRevision": 10,
+  "uiRevision": 11,
   "spine": "spine.png",
   "caseVersion": "0.1.1",
   "entry": "index.html",
