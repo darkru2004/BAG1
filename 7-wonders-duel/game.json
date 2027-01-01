@@ -5,7 +5,7 @@
   "title": "7 Wonders Duel",
   "titleKo": "세븐 원더스 듀얼",
   "version": "1.0.2",
-  "uiRevision": 5,
+  "uiRevision": 6,
   "entry": "index.html",
   "supportedPlayers": [
     2

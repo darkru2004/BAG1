@@ -3038,7 +3038,7 @@ function attach({engine,ui,standalone}={}){
 return Object.freeze({VERSION,PROTOCOL,rng,validateManifest,createController,attach});
 });
 </script>
-<script type="application/json" id="ba-case-manifest">{"id":"7-wonders-duel","nameKo":"세븐 원더스 듀얼","nameEn":"7 Wonders Duel","title":"7 Wonders Duel","titleKo":"세븐 원더스 듀얼","version":"1.0.2","uiRevision":5,"entry":"index.html","supportedPlayers":[2],"leaguePlayers":[2],"players":{"min":2,"max":2},"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3","caseVersion":"0.1.1"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"7-wonders-duel","nameKo":"세븐 원더스 듀얼","nameEn":"7 Wonders Duel","title":"7 Wonders Duel","titleKo":"세븐 원더스 듀얼","version":"1.0.2","uiRevision":6,"entry":"index.html","supportedPlayers":[2],"leaguePlayers":[2],"players":{"min":2,"max":2},"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":false,"cover":"assets/cover.png","spine":"assets/spine.png","bgm":"assets/bgm.mp3","caseVersion":"0.1.1"}</script>
 </head>
 <body>
 <div id="app">
@@ -10814,9 +10814,9 @@ function __7wdGetS1Fx() {
 function playSfx(kind) {
   try {
     const s1 = __7wdGetS1Fx();
-    if (s1 && typeof getFxCenter === 'function') {
-      const c = getFxCenter();
-      const pt = { x: c.x, y: c.y, w: 2, h: 2, cx: c.x, cy: c.y };
+    if (s1 && duelMotionEnabled()) {
+      const [x, y] = getFxCenter();
+      const pt = { x, y, w: 2, h: 2, cx: x, cy: y };
       if (/wonder|win|science|military|build/i.test(String(kind))) {
         s1.burst?.(pt, { kind: 'star', color: ['#ffd76a', '#fff3b0', '#ffffff'], n: 12, spread: 60 });
         s1.ring?.(pt, { color: '#ffd76a', power: 0.85 });
@@ -10860,10 +10860,11 @@ function playSfx(kind) {
   // === V2.6 UFC VISUAL FX ENGINE (PARTICLES, RINGS, SHAKE, FLASH, FLOAT TEXT, CONFETTI) ===
   const fxStats = { bursts: 0, rings: 0, floats: 0, shakes: 0, flashes: 0, confetti: 0, flights: 0 };
   function getFxCenter() {
-    const app = document.getElementById('app');
-    const w = app?.clientWidth || 390;
-    const h = app?.clientHeight || 844;
-    return [w * 0.5, h * 0.46];
+    const r = document.getElementById('app')?.getBoundingClientRect();
+    return r ? [r.left + r.width * 0.5, r.top + r.height * 0.46] : [195, 388];
+  }
+  function duelMotionEnabled() {
+    return !isAutoMode && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
   }
   const UfcFx = {
     burst(x, y, color = '#e6b44c', count = 14, spread = 92) {
@@ -10980,21 +10981,23 @@ function playSfx(kind) {
       }
     },
     flyCard(fromRect, toRect, cardEl, accent = '#e6b44c', onLand = null) {
-      if (isAutoMode || !fromRect || !toRect) { if (onLand) onLand(); return; }
+      if (!duelMotionEnabled() || !fromRect || !toRect || !cardEl) { if (onLand) onLand(); return; }
       const layer = document.getElementById('fx-layer');
       if (!layer) { if (onLand) onLand(); return; }
       fxStats.flights++;
-      const clone = (cardEl && cardEl.cloneNode) ? cardEl.cloneNode(true) : document.createElement('div');
-      clone.className = 'fx-flight-card';
-      const w = Math.max(46, fromRect.width || 62);
-      const h = Math.max(64, fromRect.height || 87);
+      const clone = cardEl.cloneNode(true);
+      clone.classList.add('fx-flight-card');
+      clone.setAttribute('aria-hidden', 'true');
+      clone.inert = true;
+      clone.style.position = 'fixed';
+      const w = fromRect.width;
+      const h = fromRect.height;
       clone.style.left = (fromRect.left || 0) + 'px';
       clone.style.top = (fromRect.top || 0) + 'px';
       clone.style.width = w + 'px';
       clone.style.height = h + 'px';
-      const appRect = document.getElementById('app')?.getBoundingClientRect?.() || { left: 0, top: 0 };
-      const fx = (fromRect.left || 0) - (appRect.left || 0) + w * 0.5;
-      const fy = (fromRect.top || 0) - (appRect.top || 0) + h * 0.5;
+      const fx = fromRect.left + w * 0.5;
+      const fy = fromRect.top + h * 0.5;
       const tx = (toRect.left || 0) + (toRect.width || w) * 0.5;
       const ty = (toRect.top || 0) + (toRect.height || h) * 0.5;
       const dx = tx - ((fromRect.left || 0) + w * 0.5);
@@ -11005,9 +11008,10 @@ function playSfx(kind) {
       const tilt = dx >= 0 ? 5 : -5;
       (document.body || layer).appendChild(clone);
       UfcFx.burst(fx, fy, accent, 8, 52);
-      const landLocalX = tx - (appRect.left || 0);
-      const landLocalY = ty - (appRect.top || 0);
+      const landLocalX = tx;
+      const landLocalY = ty;
       const done = () => {
+        if (!clone.isConnected) return;
         clone.remove();
         UfcFx.ring(landLocalX, landLocalY, accent);
         UfcFx.burst(landLocalX, landLocalY, accent, 10, 62);
@@ -11020,7 +11024,8 @@ function playSfx(kind) {
           { transform: `translate(${dx}px, ${dy}px) scale(${endScale}) rotate(${-tilt * 0.3}deg)`, opacity: 0.18 }
         ], { duration: 500, easing: 'cubic-bezier(0.20, 0.72, 0.25, 1)', fill: 'forwards' });
         anim.onfinish = done;
-        setTimeout(() => { if (clone.parentElement) done(); }, 500);
+        anim.oncancel = done;
+        setTimeout(done, 540);
       } else {
         setTimeout(done, 420);
       }
@@ -11492,87 +11497,109 @@ function playSfx(kind) {
     });
   }
 
-  function applyAction(seat, action) {
-    let flyFromRect = null, flyCardClone = null;
-    if (action && action.slot != null) {
-      const slotNode = document.querySelector?.(`.p-slot[data-slot-id="${action.slot}"]`);
-      if (slotNode && slotNode.getBoundingClientRect) {
-        flyFromRect = slotNode.getBoundingClientRect();
-        flyCardClone = slotNode.querySelector?.('.duel-card') || slotNode;
+  // CASE owns actions and state. Effects consume consecutive, already-authorized public
+  // snapshots only. Capture visible DOM before render; never dispatch or inspect hidden cards here.
+  function describeDuelTransition(prev, next) {
+    const a = prev?.game, b = next?.game, seat = prev?.actor;
+    if (!a || !b || (seat !== 0 && seat !== 1)) return null;
+    const before = a.players?.[seat], after = b.players?.[seat];
+    if (!before || !after) return null;
+    const added = (oldList, newList) => (newList || []).find(id => !(oldList || []).includes(id));
+    const builtIds = p => (p.built || []).map(w => w?.id ?? w);
+    const built = added(builtIds(before), builtIds(after));
+    const wonder = added(before.wonders, after.wonders);
+    const progress = added(before.progress, after.progress);
+    const card = added(before.cards, after.cards);
+    const sold = added(a.discard, b.discard);
+    const fronts = (a.draft || []).filter(slot => slot.face === 'front' && slot.definitionId);
+    let src = null;
+    if (!prev.pending) {
+      if (a.stage !== b.stage) {
+        const remaining = (a.draft || []).filter(slot => slot.face !== 'empty');
+        if (remaining.length === 1 && remaining[0].face === 'front') src = remaining[0];
+      } else {
+        const now = new Map((b.draft || []).map(slot => [slot.id ?? slot.slotId, slot]));
+        const taken = fronts.filter(slot => now.get(slot.id ?? slot.slotId)?.face === 'empty');
+        if (taken.length === 1) src = taken[0];
       }
     }
-    const res = seven.dispatch(state, { seat, revision: state.revision, action });
-    if (!res.ok) {
-      toast('불가: ' + (res.error || '규칙 위반'));
-      return false;
+    const mil = (b.military ?? 0) - (a.military ?? 0);
+    const coins = (after.coins ?? 0) - (before.coins ?? 0);
+    let kind = null;
+    if (built) kind = 'wonder';
+    else if (wonder && a.phase === 'wonder_draft') kind = 'draft';
+    else if (progress) kind = 'science';
+    else if (src && sold === src.definitionId && !card) kind = 'sell';
+    else if (src || card) kind = 'build';
+    else if (prev.pending?.kind === 'destroy' && sold) kind = 'destroy';
+    else if (mil) kind = 'military';
+    else if (coins) kind = 'coins';
+    if (!kind) return null;
+    return { kind, seat, slot: src?.slotId ?? null, wonderId: built || wonder || null, progress, card, mil, coins, extra: !next.result && next.actor === seat && !next.pending };
+  }
+
+  function captureDuelFlight(event) {
+    if (!event || !duelMotionEnabled()) return null;
+    let node = null;
+    if (event.slot != null) {
+      node = [...document.querySelectorAll('.p-slot')].find(el => el.dataset.slotId === String(event.slot))?.querySelector('.duel-card');
+    } else if (event.kind === 'draft' && event.wonderId) {
+      node = [...document.querySelectorAll('.draft-grid .wonder-card')].find(el => el.dataset.wonderId === event.wonderId);
     }
-    const prevMil = state.game.military || 0;
-    const prevCoins = state.game.players?.[seat]?.coins ?? 0;
-    state = res.state;
-    publishView();
-    const nextMil = state.game.military || 0;
-    const nextCoins = state.game.players?.[seat]?.coins ?? 0;
-    const coinDelta = nextCoins - prevCoins;
+    const r = node?.getBoundingClientRect();
+    if (!r || r.width <= 0 || r.height <= 0) return null;
+    return { from: { left: r.left, top: r.top, width: r.width, height: r.height }, card: node.cloneNode(true) };
+  }
+
+  function playConfirmedDuelFx(event, flight) {
+    if (!event || isAutoMode) return;
+    const mine = event.seat === mySeat, owner = mine ? 'me' : 'ai';
     const [cx, cy] = getFxCenter();
-    const isWonderAct = action.kind === 'wonder' || action.kind === 'build_wonder' || action.kind === 'select_wonder';
-    const isSellAct = action.kind === 'sell' || action.kind === 'discard';
-    const milDelta = nextMil - prevMil;
-    if (baTokenEngine) {
-      try {
-        tokenEngineCalls++;
-        baTokenEngine.setView({ revision: state.revision || tokenEngineCalls, zones: [], tokens: [] }, { animate: true });
-      } catch (e) {}
+    const { kind, mil, coins } = event;
+    const motion = duelMotionEnabled();
+    const coinLabel = coins ? ` · 코인 ${coins > 0 ? '+' : ''}${coins}` : '';
+    if (kind === 'wonder') {
+      playSfx('wonder');
+      if (motion) { UfcFx.flash('gold'); UfcFx.shake('lg'); UfcFx.ring(cx, cy, '#e6b44c'); UfcFx.burst(cx, cy, '#c79a52', 9, 86); UfcFx.floatText(cx, cy - 18, '불가사의 완공!' + (event.extra ? ' · 추가 턴!' : ''), '#ffe39a'); }
+    } else if (kind === 'draft') {
+      playSfx('select');
+      if (motion) { UfcFx.ring(cx, cy, '#e6b44c'); UfcFx.burst(cx, cy, '#c79a52', 6, 60); }
+    } else if (kind === 'sell') {
+      playSfx('sell');
+      if (motion) { UfcFx.burst(cx, cy, '#b88c42', 5, 58); UfcFx.floatText(cx, cy - 12, coins > 0 ? `+${coins} 코인` : '판매 완료', '#f5d073'); }
+    } else if (kind === 'science') {
+      playSfx('science');
+      if (motion) { UfcFx.flash('green'); UfcFx.burst(cx, cy, '#3d7f5b', 6, 68); UfcFx.floatText(cx, cy - 14, '진보 토큰 획득!', '#95f2bc'); }
+    } else if (kind === 'destroy') {
+      playSfx('military');
+      if (motion) { UfcFx.flash('crimson'); UfcFx.shake('sm'); UfcFx.burst(cx, cy, '#d94a44', 8, 70); UfcFx.floatText(cx, cy - 12, '건물 파괴', '#ff8079'); }
+    } else if (kind === 'build' && !mil) {
+      playSfx('build');
+      if (motion) { UfcFx.shake('sm'); UfcFx.burst(cx, cy, '#a88a56', 4, 52); UfcFx.floatText(cx, cy - 12, '건설 완료' + coinLabel, '#d8f3dc'); }
+    } else if (kind === 'coins') {
+      playSfx('sell');
+      if (motion) { UfcFx.burst(cx, cy, '#b88c42', 5, 58); UfcFx.floatText(cx, cy - 12, coinLabel.slice(3), '#f5d073'); }
     }
-    if (isWonderAct) {
-      playSfx('wonder'); UfcFx.flash('gold'); UfcFx.shake('lg'); UfcFx.ring(cx, cy, '#e6b44c'); UfcFx.burst(cx, cy, '#c79a52', 9, 86);
-      UfcFx.floatText(cx, cy - 18, seat === 0 ? (seven.actor(state) === 0 ? '불가사의 완공 · 추가 턴!' : '불가사의 완공!') : 'AI 불가사의!', '#ffe39a');
-    } else if (milDelta !== 0) {
-      playSfx('military'); UfcFx.flash('crimson'); UfcFx.shake('lg'); UfcFx.ring(cx, cy, '#d94a44'); UfcFx.burst(cx, cy, '#9e3832', 8, 82);
-      UfcFx.floatText(cx, cy - 16, `군사 ${milDelta > 0 ? '+' : ''}${milDelta}`, '#ff8079');
-    } else if (isSellAct) {
-      playSfx('sell'); UfcFx.burst(cx, cy, '#b88c42', 5, 58);
-      UfcFx.floatText(cx, cy - 12, coinDelta > 0 ? `+${coinDelta} 코인` : '판매 완료', '#f5d073');
-    } else if (action.kind === 'build') {
-      playSfx('build'); UfcFx.shake('sm'); UfcFx.burst(cx, cy, '#a88a56', 4, 52);
-      UfcFx.floatText(cx, cy - 12, coinDelta < 0 ? `건설 (${coinDelta} 코인)` : '무료 건설!', '#d8f3dc');
-    } else if (action.kind === 'choose_progress') {
-      playSfx('science'); UfcFx.flash('green'); UfcFx.burst(cx, cy, '#3d7f5b', 6, 68);
-      UfcFx.floatText(cx, cy - 14, '진보 토큰 획득!', '#95f2bc');
+    if (mil) {
+      if (kind !== 'wonder') playSfx('military');
+      if (motion) { UfcFx.flash('crimson'); UfcFx.shake('lg'); UfcFx.ring(cx, cy, '#d94a44'); UfcFx.burst(cx, cy, '#9e3832', 8, 82); const delta = mySeat === 0 ? mil : -mil; UfcFx.floatText(cx, cy - 16, `군사 ${delta > 0 ? '+' : ''}${delta}`, '#ff8079'); }
     }
-    if (state.result) {
-      aiExpr = state.result.winner === 1 ? 'happy' : (state.result.winner === 0 ? 'defeated' : 'neutral');
-    } else if (seat === 0 && (action.kind === 'wonder' || nextMil >= prevMil + 2)) {
-      aiExpr = 'surprised';
-    } else if (seat === 1 && (action.kind === 'wonder' || nextMil <= prevMil - 2)) {
-      aiExpr = 'happy';
-    } else {
-      aiExpr = 'neutral';
+    if (flight) {
+      let dest = null;
+      if (kind === 'wonder' || kind === 'draft') {
+        const row = document.getElementById(owner + '-wonders');
+        dest = [...(row?.querySelectorAll('.mini-w') || [])].find(el => el.dataset.wonderId === event.wonderId) || row;
+      } else if (kind !== 'sell') {
+        dest = document.querySelector(`[data-owner="${owner}"]`);
+      }
+      let r = dest?.getBoundingClientRect();
+      if (!r || r.width <= 0 || r.height <= 0) r = document.getElementById(owner + '-stats')?.getBoundingClientRect();
+      if (r?.width > 0 && r?.height > 0) UfcFx.flyCard(flight.from, r, flight.card, mil ? '#d94a44' : kind === 'wonder' || kind === 'draft' ? '#ffe18c' : '#c79a52');
     }
-    selectedSlot = null;
-    render();
-    if (flyFromRect) {
-      let destSel = seat === 0 ? '[data-owner="me"]' : '[data-owner="ai"]';
-      let accent = '#c79a52';
-      if (isSellAct) { destSel = seat === 0 ? '#me-stats' : '#ai-stats'; accent = '#e6b44c'; }
-      else if (isWonderAct) { destSel = seat === 0 ? '#me-wonders' : '#ai-wonders'; accent = '#ffe18c'; }
-      else if (milDelta !== 0) { accent = '#d94a44'; }
-      const destEl = document.querySelector?.(destSel);
-      const toRect = destEl?.getBoundingClientRect?.() || { left: (cx || 195), top: (seat === 0 ? 640 : 120), width: 64, height: 64 };
-      UfcFx.flyCard(flyFromRect, toRect, flyCardClone, accent);
+    if (!remoteView?.result && !mine && !netMode) {
+      const evt = kind === 'wonder' ? 'build_special' : kind === 'sell' ? 'discard' : mil ? 'pressure' : kind === 'build' ? 'build' : null;
+      try { const line = evt && BADialogue.say(event.seat, evt, { actor: roster.find(p => p.seat === event.seat) || { seat: event.seat, type:'ai', character: aiProfileData }, eventId: remoteView?.revision + ':' + evt }); if (line) toast(aiProfileData.name + ': ' + line); } catch {}
     }
-    if(!state.result&&seat===1){const event=isWonderAct?'build_special':isSellAct?'discard':milDelta<0?'pressure':action.kind==='build'?'build':null;const line=event&&duelDialogue(1,event);if(line)toast(aiProfileData.name+': '+line);}
-    if (state.result) {
-      stopBgmOnGameEnd();
-      playSfx(state.result.winner === 0 ? 'victory' : 'defeat');
-      UfcFx.flash(state.result.winner === 0 ? 'gold' : 'crimson');
-      UfcFx.shake('lg');
-      UfcFx.victoryRain(state.result.winner === 0);
-      emitResultOnce();
-      showEndModal();
-    } else {
-      maybeScheduleAI();
-    }
-    return true;
   }
 
   function pickAI(seat,legal) {
@@ -11617,6 +11644,7 @@ function playSfx(kind) {
       const built = (p.built || []).some(b => (b && b.id ? b.id : b) === wid);
       const box = document.createElement('div');
       box.className = 'mini-w' + (built ? ' built' : '');
+      box.dataset.wonderId = wid;
       const im = document.createElement('img'); im.src = artOf('wonder-illustration', wid);
       box.appendChild(im);
       box.onclick = () => showWonderInfo(w, built);
@@ -11694,6 +11722,7 @@ function playSfx(kind) {
       for (const wid of pool) {
         const w = wonderById[wid]; if (!w) continue;
         const wc = renderWonderCard(w);
+        wc.dataset.wonderId = wid;
         wc.onclick = () => { if (actor === 0) submitLocal({ kind: 'select_wonder', id: wid }); };
         grid.appendChild(wc);
       }
@@ -12262,41 +12291,42 @@ function playSfx(kind) {
       const prev = remoteView;
       const v = snapshot.view;
       const changed = snapshot.revision !== __caseLastRev;
+      const consecutive = changed && prev && snapshot.revision === __caseLastRev + 1;
+      const event = consecutive ? describeDuelTransition(prev, v) : null;
+      const flight = event ? captureDuelFlight(event) : null;
       __caseLastRev = snapshot.revision;
       remoteView = v;
       state = v;
 
       if (changed && prev && prev.game && v.game) {
-        const prevMil = prev.game.military || 0, nextMil = v.game.military || 0;
-        const milDelta = nextMil - prevMil;
-        const [cx, cy] = getFxCenter();
-        try {
-          if (baTokenEngine) {
+        if (baTokenEngine) {
+          try {
             tokenEngineCalls++;
-            baTokenEngine.setView({ revision: v.revision || tokenEngineCalls, zones: [], tokens: [] }, { animate: true });
-          }
-          if (milDelta !== 0) {
-            playSfx('military'); UfcFx.flash('crimson'); UfcFx.shake('lg'); UfcFx.ring(cx, cy, '#d94a44'); UfcFx.burst(cx, cy, '#9e3832', 8, 82);
-            UfcFx.floatText(cx, cy - 16, `군사 ${milDelta > 0 ? '+' : ''}${milDelta}`, '#ff8079');
-          } else {
-            playSfx('build'); UfcFx.burst(cx, cy, '#a88a56', 4, 52);
-          }
-        } catch (_) {}
+            baTokenEngine.setView({ revision: v.revision || tokenEngineCalls, zones: [], tokens: [] }, { animate: !!consecutive });
+          } catch (_) {}
+        }
         if (v.result) aiExpr = v.result.winner === (1 - mySeat) ? 'happy' : (v.result.winner === mySeat ? 'defeated' : 'neutral');
+        else if (event?.kind === 'wonder' || Math.abs(event?.mil || 0) >= 2) aiExpr = event.seat === mySeat ? 'surprised' : 'happy';
         else aiExpr = 'neutral';
         selectedSlot = null;
         closeModal();
       }
 
       render();
+      if (event) {
+        try { playConfirmedDuelFx(event, flight); } catch (err) { console.warn('Duel effect:', err); }
+      }
 
       if (v.result && !__caseEndShown) {
         __caseEndShown = true;
         stopBgmOnGameEnd();
         try {
           playSfx(v.result.winner === mySeat ? 'victory' : 'defeat');
-          UfcFx.flash(v.result.winner === mySeat ? 'gold' : 'crimson');
-          UfcFx.victoryRain(v.result.winner === mySeat);
+          if (duelMotionEnabled()) {
+            UfcFx.flash(v.result.winner === mySeat ? 'gold' : 'crimson');
+            UfcFx.shake('lg');
+            UfcFx.victoryRain(v.result.winner === mySeat);
+          }
         } catch (_) {}
         showEndModal();
       }
