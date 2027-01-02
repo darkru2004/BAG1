@@ -2,9 +2,9 @@
   "id": "nidavellir",
   "nameKo": "니다벨리르",
   "nameEn": "Nidavellir",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "caseVersion": "0.1.1",
-  "uiRevision": 15,
+  "uiRevision": 16,
   "entry": "index.html",
   "players": {
     "min": 2,

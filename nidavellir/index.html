@@ -57,7 +57,7 @@ g.BADialogue=Object.freeze({say:resolve,reset,start,version:1,gameId:D.gameId});
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>니다벨리르 — Board Archive</title>
-<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.8","caseVersion":"0.1.1","uiRevision":15,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
+<script type="application/json" id="ba-case-manifest">{"id":"nidavellir","nameKo":"니다벨리르","nameEn":"Nidavellir","version":"0.1.9","caseVersion":"0.1.1","uiRevision":16,"entry":"index.html","players":{"min":2,"max":5},"supportedPlayers":[2,3,4,5],"leaguePlayers":[2,3,4,5],"modes":["competitive","auto","multiplayer"],"protocolVersion":1,"networkVersion":1,"onlineBots":true,"cover":"cover.png","spine":"spine.png","bgm":"bgm.ogg"}</script>
 <script id="ba-case-runtime">
 /* BAS2 CASE 0.1.1 — archive-owned, UI-free runtime. Do not modify in game projects. */
 (function(root,factory){
@@ -4246,17 +4246,35 @@ function addEvent(s, type, seat, detail = {}) {
   if (s.lastEvents.length > 16) s.lastEvents = s.lastEvents.slice(-16);
 }
 
+// A completed row pays for one hero, not one hero per temporary completion.
+function discardCandidates(player, excludedClass) {
+  return CLASSES.filter(cls => cls !== excludedClass).flatMap(cls => {
+    const card = player.army[cls].slice().reverse().find(c => c.kind === 'dwarf');
+    return card ? [{ cls, card }] : [];
+  });
+}
+
 function availableHeroesFor(s, seat) {
   const p = s.players[seat];
   const rc = getRankCounts(p, false);
+  if (getFullRowCount(p) <= p.heroes.length) return [];
   const out = [];
   for (const [hid, count] of Object.entries(s.heroTavern)) {
     if (count <= 0) continue;
     const def = HERO_DEFS[hid];
     if (def.req && rc[def.req.cls] < def.req.minRanks) continue;
+    if (hid === 'bonfur' && discardCandidates(p, 'blacksmith').length < 1) continue;
+    if (hid === 'dagda' && discardCandidates(p, 'hunter').length < 2) continue;
     out.push(hid);
   }
   return out;
+}
+
+function queueEarnedHero(s, seat, queue = s.pending, front = true) {
+  if (!availableHeroesFor(s, seat).length || queue.some(t => t.type === 'pick_hero' && t.seat === seat)) return;
+  const task = { type: 'pick_hero', seat, reason: `${s.players[seat].heroes.length + 1}번째 전 직업 줄 완성!` };
+  if (front) queue.unshift(task);
+  else queue.push(task);
 }
 
 function recruitCardToPlayer(s, seat, card) {
@@ -4271,15 +4289,9 @@ function recruitCardToPlayer(s, seat, card) {
     return;
   }
   // Dwarf card
-  const prevRows = getFullRowCount(p);
   p.army[card.cls].push(card);
   addEvent(s, 'recruit_dwarf', seat, { cls: card.cls, cardId: card.id, values: card.values || [] });
-  const newRows = getFullRowCount(p);
-  if (newRows > prevRows && availableHeroesFor(s, seat).length > 0) {
-    for (let r = newRows; r >= prevRows + 1; r--) {
-      s.pending.unshift({ type: 'pick_hero', seat, reason: `${r}번째 전 직업 줄 완성!` });
-    }
-  }
+  queueEarnedHero(s, seat);
 }
 
 function dealRoundTaverns(s) {
@@ -4408,14 +4420,8 @@ function finishRoundOrAge(s) {
         const wp = s.players[wSeat];
         if (cls === 'blacksmith') {
           const specialCard = { id: 'special_bs_2rank', kind: 'dwarf', age: 1, cls: 'blacksmith', ranks: 2, values: [], special: true, artIdx: 0 };
-          const prevRows = getFullRowCount(wp);
           wp.army.blacksmith.push(specialCard);
-          const newRows = getFullRowCount(wp);
-          if (newRows > prevRows && availableHeroesFor(s, wSeat).length > 0) {
-            for (let r = prevRows + 1; r <= newRows; r++) {
-              queue.push({ type: 'pick_hero', seat: wSeat, reason: `대장장이 포상으로 ${r}번째 줄 완성!` });
-            }
-          }
+          queueEarnedHero(s, wSeat, queue, false);
         } else if (cls === 'hunter') {
           const zeroCoin = wp.coins.find(c => c.value === 0);
           if (zeroCoin) {
@@ -4528,34 +4534,16 @@ function getLegalActions(s, seat) {
       return ['explorer', 'warrior', 'miner'].map(cls => ({ type: 'place_ylud', cls }));
     }
     if (task.type === 'discard_dwarf') {
-      const out = [];
-      for (const cls of CLASSES) {
-        for (const c of p.army[cls]) {
-          if (c.kind === 'dwarf') out.push({ type: 'discard_dwarf', cardId: c.id });
-        }
-      }
+      const out = discardCandidates(p, 'blacksmith').map(({card}) => ({ type: 'discard_dwarf', cardId: card.id }));
       return out.length ? out : [{ type: 'skip_pending' }];
     }
     if (task.type === 'discard_2_dwarves') {
-      const byClass = {};
-      for (const cls of CLASSES) {
-        const ds = p.army[cls].filter(c => c.kind === 'dwarf');
-        if (ds.length) byClass[cls] = ds;
-      }
-      const clsList = Object.keys(byClass);
+      const choices = discardCandidates(p, 'hunter');
       const out = [];
-      if (clsList.length >= 2) {
-        for (let i = 0; i < clsList.length; i++) {
-          for (let j = i + 1; j < clsList.length; j++) {
-            for (const c1 of byClass[clsList[i]]) {
-              for (const c2 of byClass[clsList[j]]) {
-                out.push({ type: 'discard_2_dwarves', cardIds: [c1.id, c2.id] });
-              }
-            }
-          }
+      for (let i = 0; i < choices.length; i++) {
+        for (let j = i+1; j < choices.length; j++) {
+          out.push({ type: 'discard_2_dwarves', cardIds: [choices[i].card.id, choices[j].card.id] });
         }
-      } else if (clsList.length === 1) {
-        for (const c1 of byClass[clsList[0]]) out.push({ type: 'discard_2_dwarves', cardIds: [c1.id] });
       }
       return out.length ? out : [{ type: 'skip_pending' }];
     }
@@ -4603,7 +4591,7 @@ function validateActionImpl(s, seat, action) {
     if (task.type === 'place_thrud') return CLASSES.includes(action.cls);
     if (task.type === 'place_ylud') return ['explorer', 'warrior', 'miner'].includes(action.cls);
     if (task.type === 'discard_dwarf') {
-      return CLASSES.some(cls => p.army[cls].some(c => c.kind === 'dwarf' && c.id === action.cardId));
+      return getLegalActions(s, seat).some(a => a.type === 'discard_dwarf' && a.cardId === action.cardId);
     }
     if (task.type === 'discard_2_dwarves') {
       if (!Array.isArray(action.cardIds)) return false;
@@ -4649,6 +4637,7 @@ function applyActionImpl(state, seat, action) {
     if (task.type === 'upgrade_coin') {
       const res = upgradePlayerCoin(s, seat, action.coinId, task.delta, false);
       if (res) addEvent(s, 'coin_upgrade', seat, { ...res, delta: task.delta });
+      queueEarnedHero(s, seat);
       advanceAfterPending(s);
       return s;
     }
@@ -4663,32 +4652,41 @@ function applyActionImpl(state, seat, action) {
       }
       addEvent(s, 'recruit_hero', seat, { heroId: hid, nameKo: def.nameKo });
       // Hero immediate effects
+      let deferred = false;
       if (hid === 'grid') {
         const up = p.coins.filter(c => c.value > 0 && findUpgradeValue(s.royalTreasure, c.value + 7) !== null);
-        if (up.length > 0) s.pending.unshift({ type: 'upgrade_coin', seat, delta: 7, reason: '그리드 효과: 동전 +7' });
+        if (up.length > 0) {
+          s.pending.unshift({ type: 'upgrade_coin', seat, delta: 7, reason: '그리드 효과: 동전 +7' });
+          deferred = true;
+        }
       } else if (hid === 'bonfur') {
-        const hasDwarf = CLASSES.some(cls => p.army[cls].some(c => c.kind === 'dwarf'));
-        if (hasDwarf) s.pending.unshift({ type: 'discard_dwarf', seat, reason: '본푸르 효과: 드워프 1장 버림' });
+        s.pending.unshift({ type: 'discard_dwarf', seat, reason: '본푸르 효과: 드워프 1장 버림' });
+        deferred = true;
       } else if (hid === 'dagda') {
-        const hasDwarf = CLASSES.some(cls => p.army[cls].some(c => c.kind === 'dwarf'));
-        if (hasDwarf) s.pending.unshift({ type: 'discard_2_dwarves', seat, reason: '다그다 효과: 서로 다른 직업 드워프 2장 버림' });
+        s.pending.unshift({ type: 'discard_2_dwarves', seat, reason: '다그다 효과: 서로 다른 직업 드워프 2장 버림' });
+        deferred = true;
       } else if (hid === 'thrud') {
         s.pending.unshift({ type: 'place_thrud', seat, reason: '스루드 배치할 직업 열 선택' });
+        deferred = true;
       } else if (hid === 'ylud') {
         s.pending.unshift({ type: 'place_ylud', seat, reason: '위르드 배치할 직업 열 선택' });
+        deferred = true;
       }
+      if (!deferred) queueEarnedHero(s, seat);
       advanceAfterPending(s);
       return s;
     }
     if (task.type === 'place_thrud') {
       p.thrudCls = action.cls;
       addEvent(s, 'place_thrud', seat, { cls: action.cls });
+      queueEarnedHero(s, seat);
       advanceAfterPending(s);
       return s;
     }
     if (task.type === 'place_ylud') {
       p.yludCls = action.cls;
       addEvent(s, 'place_ylud', seat, { cls: action.cls });
+      queueEarnedHero(s, seat);
       advanceAfterPending(s);
       return s;
     }
@@ -4698,6 +4696,7 @@ function applyActionImpl(state, seat, action) {
         if (idx >= 0) { p.army[cls].splice(idx, 1); break; }
       }
       addEvent(s, 'discard_dwarf', seat, { cardId: action.cardId });
+      queueEarnedHero(s, seat);
       advanceAfterPending(s);
       return s;
     }
@@ -4709,6 +4708,7 @@ function applyActionImpl(state, seat, action) {
         }
       }
       addEvent(s, 'discard_dwarf', seat, { cardIds: action.cardIds });
+      queueEarnedHero(s, seat);
       advanceAfterPending(s);
       return s;
     }
@@ -4769,9 +4769,9 @@ function estimateCardValue(view, seat, card) {
     if (curN === 0 && val >= 2) vp += 3.5;
   }
   // Row completion (Hero trigger!) bonus
-  const minR = Math.min(rc.blacksmith, rc.hunter, rc.explorer, rc.warrior, rc.miner);
-  if (curN === minR) {
-    const shortage = CLASSES.filter(k => rc[k] === minR).length;
+  const targetRow = me.heroes.length + 1;
+  if (curN < targetRow && Object.values(view.heroTavern).some(n => n > 0)) {
+    const shortage = CLASSES.reduce((sum,k) => sum + Math.max(0,targetRow - rc[k]),0);
     vp += shortage === 1 ? 15.5 : (shortage === 2 ? 7.5 : 3.5);
   }
   // Age 1 Distinction race bonus
@@ -4820,6 +4820,193 @@ function estimateHeroValue(view, seat, heroId) {
   return 10;
 }
 
+// Competitive evaluation uses only the public player view. Never inspect deck order or hidden bids.
+const NV_THREAT = [0,0,0,0,0,0.36,0.54,0.72,0.88,1.00,1.15];
+const nvSum = c => (c.values || []).reduce((a,b)=>a+b,0);
+const nvRemaining = v => (v.age === 1 ? v.roundsPerAge : 0) + v.roundsPerAge - v.round;
+function nvClassDelta(v, seat, cls, dr, dv) {
+  const p = v.players[seat], n = p.ranks[cls] - Number(p.thrudCls === cls);
+  if (cls === 'hunter') return (n+dr)**2 - n*n;
+  if (cls === 'blacksmith') return dr*(2*n+dr+5)/2;
+  if (cls === 'explorer') return dv + (p.heroes.some(h=>h.id==='idunn') ? 2*dr : 0);
+  if (cls === 'miner') {
+    const sum = p.army.miner.reduce((a,c)=>a+nvSum(c),0) + (p.yludCls === cls ? 1 : 0);
+    return (sum+dv)*(n+dr)-sum*n;
+  }
+  const rivals = v.players.filter(o=>o.seat!==seat);
+  const max = Math.max(0,...rivals.map(o=>o.ranks.warrior-Number(o.thrudCls==='warrior')));
+  const coin = Math.max(...p.coins.map(c=>c.value));
+  return dv + (Number(n+dr>=max && n+dr>0)-Number(n>=max && n>0))*coin;
+}
+function nvRowPotential(v, p, ranks, owned=p.heroes.length) {
+  if (!Object.values(v.heroTavern).some(n=>n>0)) return 0;
+  const missing = CLASSES.reduce((a,k)=>a+Math.max(0,owned+1-ranks[k]),0);
+  const rem = nvRemaining(v)*3 + (v.phase==='bid'?3:Math.max(0,2-v.currentTavern));
+  if (!missing) return 21;
+  if(missing>rem+1) return 0;
+  return 13 / missing;
+}
+function nvCardValue(v, seat, card, strategic=true) {
+  if(card.kind==='offering') return estimateCardValue(v,seat,card);
+  const p=v.players[seat], k=card.cls, r=card.ranks||1, n=p.ranks[k];
+  let value=nvClassDelta(v,seat,k,r,nvSum(card));
+  const rem=nvRemaining(v);
+  // Future compounding matters before the last round, but not at the expense of actual points.
+  if(strategic && (k==='hunter'||k==='blacksmith'||k==='miner')) {
+    const concentration=n >= Math.max(...CLASSES.map(c=>p.ranks[c]))-1;
+    value+=rem*r*(k==='blacksmith'?0.45:0.8)*(concentration?1:0.45);
+    if(k==='hunter' && (v.heroTavern.aral>0 || v.heroTavern.dagda>0)) value+=rem*0.38;
+  }
+  const next={...p.ranks,[k]:n+r};
+  value+=nvRowPotential(v,p,next)-nvRowPotential(v,p,p.ranks);
+  if(v.age===1) {
+    const max=Math.max(...v.players.filter(o=>o.seat!==seat).map(o=>o.ranks[k]));
+    const near=Number(n+r>max)-Number(n>max);
+    value+=near*({blacksmith:7,hunter:8,explorer:6,warrior:5,miner:5}[k])/(1+(v.roundsPerAge-v.round)*0.22);
+  }
+  if(k==='warrior') {
+    // Taking the lead can also remove an opponent's majority payout.
+    const others=v.players.filter(o=>o.seat!==seat);
+    const max=Math.max(...others.map(o=>o.ranks.warrior));
+    if(n<=max && n+r>max) value+=Math.max(...others.filter(o=>o.ranks.warrior===max).map(o=>Math.max(...o.coins.map(c=>c.value))))*0.30;
+  }
+  return value;
+}
+function nvDiscardLoss(v,seat,card) {
+  const p=v.players[seat], k=card.cls, r=card.ranks||1;
+  const next={...p.ranks,[k]:p.ranks[k]-r};
+  return -nvClassDelta(v,seat,k,-r,-nvSum(card)) + nvRowPotential(v,p,p.ranks)-nvRowPotential(v,p,next);
+}
+function nvHeroValue(v,seat,hid) {
+  const p=v.players[seat], d=HERO_DEFS[hid];
+  if(d.req && p.ranks[d.req.cls]<d.req.minRanks) return -Infinity;
+  let value=estimateHeroValue(v,seat,hid);
+  const next={...p.ranks};
+  if(d.type==='ranked') {
+    const k=d.cls,r=d.ranks||1;
+    value=nvClassDelta(v,seat,k,r,nvSum(d));
+    if(hid==='idunn') value+=2*(p.ranks.explorer+r) + nvRemaining(v)*0.8;
+    if(k==='hunter'||k==='blacksmith'||k==='miner') value+=r*nvRemaining(v)*0.6;
+    next[k]+=r;
+  }
+  if(hid==='dagda'||hid==='bonfur') {
+    const needed=hid==='dagda'?2:1;
+    const ds=discardCandidates(p,d.cls).map(x=>({...x,loss:nvDiscardLoss(v,seat,x.card)})).sort((a,b)=>a.loss-b.loss);
+    if(ds.length<needed) return -Infinity;
+    for(const {cls,card,loss} of ds.slice(0,needed)){
+      value-=loss;
+      next[cls]-=card.ranks||1;
+    }
+  }
+  value+=nvRowPotential(v,p,next,p.heroes.length+1)*0.65;
+  return value;
+}
+function nvRivalWeights(view,seat,skill) {
+  const max=Math.max(...view.players.map(p=>p.liveScore));
+  const scale=24+nvRemaining(view)*16;
+  return view.players.map((p,i)=>i===seat?0:Math.max(0.30,Math.exp(-(max-p.liveScore)/scale)) * NV_THREAT[skill] / Math.sqrt(Math.max(1,view.players.length-2)));
+}
+function nvValues(view,cards) {
+  return view.players.map((p,i)=>cards.map(c=>nvCardValue(view,i,c)));
+}
+// Simulate publicly visible draft order; a card is only denied if a rival would actually take it.
+function nvDraftValue(cards, values, order, seat, weights, forced=-1, deep=false) {
+  let available=cards.map((_,i)=>i);
+  let score=0;
+  for(let t=0;t<order.length && available.length;t++) {
+    const i=order[t]; let pick=-1, best=-Infinity;
+    if(i===seat && forced>=0 && available.includes(forced)) pick=forced;
+    else for(const c of available) {
+      let val=values[i][c];
+      if(i===seat && deep && t+1<order.length){
+        const j=order[t+1];
+        const alternative=Math.max(...available.filter(x=>x!==c).map(x=>values[j][x]),0);
+        val+=Math.max(0,values[j][c]-alternative)*weights[j];
+      }
+      if(val>best){ best=val; pick=c; }
+    }
+    if(pick<0) break;
+    score+=(i===seat?1:-weights[i])*values[i][pick];
+    available=available.filter(x=>x!==pick);
+  }
+  return score;
+}
+function nvPickCard(view,seat,card,skill,weights) {
+  const cards=view.taverns[view.currentTavern], idx=cards.findIndex(c=>c.id===card.id);
+  const order=view.tavernOrder.slice(view.tavernStep);
+  const vals=nvValues(view,cards);
+  if(order[0]!==seat || idx<0) return nvCardValue(view,seat,card);
+  return nvDraftValue(cards,vals,skill<=6?order.slice(0,2):order,seat,weights,idx,skill>=9);
+}
+function nvTradeValue(view,player,bids){
+  const val=bids.map(c=>c.value);
+  if(!val.includes(0)) return 0;
+  const set=new Set(bids.map(c=>c.id)), pouch=player.coins.filter(c=>!set.has(c.id));
+  if(pouch.length!==2) return 0;
+  const max=Math.max(...pouch.map(c=>c.value)), min=Math.min(...pouch.map(c=>c.value));
+  const actual=findUpgradeValue(view.royalTreasure,max+min);
+  const base=player.heroes.some(h=>h.id==='uline')?min:max;
+  return actual && actual>base?(actual-base)*(1.13+nvRemaining(view)*0.25):0;
+}
+function nvOpponentPlans(view,seat,values,skill,samples) {
+  return view.players.map((p,i)=>{
+    if(i===seat) return null;
+    if(p.bids?.every(c=>c && !c.hidden && Number.isFinite(c.value))) return Array(samples).fill(p.bids);
+    const coins=p.coins, plans=[];
+    const worth=values.map(x=>x[i].slice().sort((a,b)=>b-a));
+    for(const a of coins) for(const b of coins) for(const c of coins){
+      if(a===b||a===c||b===c) continue;
+      const bids=[a,b,c]; let score=nvTradeValue(view,p,bids);
+      for(let t=0;t<3;t++){
+        const bid=bids[t], sorted=worth[t];
+        let rank=0;
+        for(const other of view.players) if(other.seat!==i){
+          rank+=other.coins.filter(o=>o.value>bid.value||(o.value===bid.value&&other.gem>p.gem)).length/other.coins.length;
+        }
+        if(sorted.length) {
+          const lo=Math.min(sorted.length-1,Math.floor(rank)), hi=Math.min(sorted.length-1,lo+1);
+          score+=sorted[lo]*(1-(rank-Math.floor(rank)))+sorted[hi]*(rank-Math.floor(rank));
+        }
+      }
+      plans.push({bids,score});
+    }
+    plans.sort((a,b)=>b.score-a.score);
+    const top=skill>=9?Math.min(plans.length,skill===10?12:8):Math.min(plans.length,20);
+    return Array.from({length:samples},(_,j)=>plans[Math.floor(((j*3+i*2)%samples)*top/samples)].bids);
+  });
+}
+function nvBidScores(view,seat,skill,weights) {
+  const me=view.players[seat], values=view.taverns.map(cards=>nvValues(view,cards));
+  const samples=skill===10?8:skill>=8?5:3;
+  const plans=nvOpponentPlans(view,seat,values,skill,samples);
+  const tables=view.taverns.map((cards,t)=>{
+    const table={};
+    for(const coin of me.coins){
+      let sc=0;
+      for(let j=0;j<samples;j++){
+        const order=view.players.map((p,i)=>({i,gem:p.gem,val:i===seat?coin.value:plans[i][j][t].value})).sort((a,b)=>b.val-a.val||b.gem-a.gem).map(x=>x.i);
+        sc+=nvDraftValue(cards,values[t],order,seat,weights,-1,skill>=9);
+      }
+      table[coin.id]=sc/samples;
+    }
+    return table;
+  });
+  return act=>act.bids.reduce((sc,id,t)=>sc+tables[t][id],0)+nvTradeValue(view,me,act.bids.map(id=>me.coins.find(c=>c.id===id)));
+}
+function nvHeroDenial(view,seat,hid,weights) {
+  if(view.heroTavern[hid]>1) return 0;
+  let gain=0;
+  for(const p of view.players) if(p.seat!==seat) {
+    const missing=CLASSES.reduce((a,k)=>a+Math.max(0,p.heroes.length+1-p.ranks[k]),0);
+    const value=nvHeroValue(view,p.seat,hid);
+    if(!Number.isFinite(value)) continue;
+    const alternatives=Object.keys(view.heroTavern).filter(h=>h!==hid && view.heroTavern[h]>0).map(h=>nvHeroValue(view,p.seat,h)).filter(Number.isFinite);
+    const best=Math.max(0,...alternatives);
+    gain=Math.max(gain,Math.max(0,value-best)*weights[p.seat]/(1+missing*0.65));
+  }
+  return gain;
+}
+
 function chooseActionImpl(snapshot, { seat, skill = 6, random = Math.random, test = false }) {
   const legal = snapshot.legalActions || [];
   if (legal.length === 0) return null;
@@ -4828,10 +5015,14 @@ function chooseActionImpl(snapshot, { seat, skill = 6, random = Math.random, tes
   const me = view.players[seat];
   const effSkill = test ? 7 : Math.max(1, Math.min(10, Number(skill) || 6));
 
+  const weights = nvRivalWeights(view, seat, effSkill);
+  const bidScore = effSkill >= 5 && legal[0].type === 'place_bids' ? nvBidScores(view,seat,effSkill,weights) : null;
   // Score every legal action
   const scored = legal.map(act => {
     let sc = 0;
-    if (act.type === 'place_bids') {
+    if (act.type === 'place_bids' && bidScore) {
+      sc=bidScore(act);
+    } else if (act.type === 'place_bids') {
       const bidCoins = act.bids.map(id => me.coins.find(c => c.id === id));
       const bidSet = new Set(act.bids);
       const pouch = me.coins.filter(c => !bidSet.has(c.id));
@@ -4857,9 +5048,9 @@ function chooseActionImpl(snapshot, { seat, skill = 6, random = Math.random, tes
     } else if (act.type === 'pick_card' || act.type === 'pioneer_pick') {
       const pool = act.type === 'pick_card' ? view.taverns[view.currentTavern] : (view.pending?.cards || []);
       const card = pool.find(c => c.id === act.cardId);
-      sc = card ? estimateCardValue(view, seat, card) : 0;
+      sc = card ? (effSkill>=5 ? (act.type==='pick_card' ? nvPickCard(view,seat,card,effSkill,weights) : nvCardValue(view,seat,card)) : estimateCardValue(view, seat, card)) : 0;
     } else if (act.type === 'pick_hero') {
-      sc = estimateHeroValue(view, seat, act.heroId);
+      sc = effSkill>=5 ? nvHeroValue(view,seat,act.heroId) + nvHeroDenial(view,seat,act.heroId,weights) : estimateHeroValue(view, seat, act.heroId);
     } else if (act.type === 'upgrade_coin') {
       const c = me.coins.find(x => x.id === act.coinId);
       const delta = view.pending?.delta || 3;
@@ -4887,7 +5078,7 @@ function chooseActionImpl(snapshot, { seat, skill = 6, random = Math.random, tes
       let loss = 10;
       for (const cls of CLASSES) {
         const c = me.army[cls].find(x => x.id === act.cardId);
-        if (c) { loss = estimateCardValue(view, seat, c); break; }
+        if (c) { loss = nvDiscardLoss(view, seat, c); break; }
       }
       sc = -loss;
     } else if (act.type === 'discard_2_dwarves') {
@@ -4895,7 +5086,7 @@ function chooseActionImpl(snapshot, { seat, skill = 6, random = Math.random, tes
       for (const cid of act.cardIds) {
         for (const cls of CLASSES) {
           const c = me.army[cls].find(x => x.id === cid);
-          if (c) { loss += estimateCardValue(view, seat, c); break; }
+          if (c) { loss += nvDiscardLoss(view, seat, c); break; }
         }
       }
       sc = -loss;
@@ -4905,7 +5096,7 @@ function chooseActionImpl(snapshot, { seat, skill = 6, random = Math.random, tes
 
   scored.sort((a, b) => b.sc - a.sc);
   if (effSkill >= 9) return scored[0].act;
-  if (effSkill >= 6) {
+  if (effSkill >= 5) {
     const topK = Math.min(scored.length, effSkill >= 8 ? 2 : 3);
     const best = scored[0].sc;
     const close = scored.slice(0, topK).filter(x => x.sc >= best - (10 - effSkill) * 1.1);
